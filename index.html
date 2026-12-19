@@ -94,7 +94,8 @@ select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius
 .ttl small .w{color:var(--err)}.ttl small .m{color:light-dark(#3f9a68,#5cc48d)}
 .tool{height:46px;min-width:46px;padding:0 12px;border:1px solid var(--edge);background:var(--card);border-radius:14px;cursor:pointer;font-weight:500}
 .tool:disabled{opacity:.45}
-.stage{flex:1;min-height:0;display:grid;place-items:center;position:relative}
+.stage{flex:1;min-height:0;display:grid;place-items:center;position:relative;overflow:hidden;touch-action:none}
+.board{transform-origin:0 0;will-change:transform}
 .board{background:var(--card);border-radius:22px;padding:8px;border:1px solid var(--edge)}
 svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 .num{font-size:.56px;text-anchor:middle;font-family:"Noto Sans KR",system-ui,sans-serif;fill:var(--ink);font-weight:500}
@@ -159,7 +160,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
     <div class="win" id="win"><div>
       <h2>완성!</h2>
       <p>기록 <b id="wtime">0:00</b></p>
-      <div class="row"><button type="button" id="again">다시 풀기</button><button type="button" class="pri" id="next">새 게임</button></div>
+      <div class="row"><button type="button" id="again">다시 풀기</button><button type="button" class="pri" id="next">홈 화면</button></div>
     </div></div>
   </div>
   <div class="foot">
@@ -566,7 +567,7 @@ function show(v) {
   $('setupView').classList.toggle('hide', v !== 'setup');
   $('play').classList.toggle('on', v === 'play');
   document.body.classList.toggle('playing', v === 'play');
-  $('resume').classList.toggle('on', v === 'setup' && !!game);
+  $('resume').classList.toggle('on', v === 'setup' && !!game && !game.done);
   if (v === 'play') { fit(); if (!game.done) startClock(); else showTime(); }
   else stopClock();
 }
@@ -618,6 +619,7 @@ const PAD = 0.5;
 let lineEls = [], numEls = [];
 function load() {
   topo = makeTopo(game.H, game.W);
+  if (typeof resetZoom === 'function') resetZoom();
   build(); render();
 }
 // put the digits' ink in the middle of the cell: measure real glyph height and set the baseline from it
@@ -782,16 +784,12 @@ function dragEdge(e) {
   setEdge(e, drag.target);
 }
 svgEl.addEventListener('contextmenu', ev => ev.preventDefault());
-svgEl.addEventListener('pointerdown', ev => {
-  if (!game || game.done || game.revealed || drag) return;
-  ev.preventDefault();
-  svgEl.setPointerCapture(ev.pointerId);
+function startDraw(ev) {
   const [x, y] = toGrid(ev), u = unitPerPx();
   drag = { id: ev.pointerId, x0: x, y0: y, m: ev.button === 2 ? 2 : mode, moved: false, changes: [], anchor: null,
            startTol: Math.max(.3, 10 * u), snap: clamp(18 * u, .3, .42) };
-});
-svgEl.addEventListener('pointermove', ev => {
-  if (!drag || ev.pointerId !== drag.id) return;
+}
+function moveDraw(ev) {
   const [x, y] = toGrid(ev);
   if (!drag.moved) {
     if (Math.hypot(x - drag.x0, y - drag.y0) < drag.startTol) return;
@@ -818,18 +816,69 @@ svgEl.addEventListener('pointermove', ev => {
   }
   drag.anchor = [ar, ac];
   render();
-});
-const endDrag = ev => {
-  if (!drag || ev.pointerId !== drag.id) return;
-  if (!drag.moved && ev.type === 'pointerup') {   // plain tap: toggle the nearest edge
+}
+function endDraw(tapped) {
+  if (tapped && !drag.moved) {             // plain tap: toggle the nearest edge
     const [e, d] = nearest(drag.x0, drag.y0);
     if (e >= 0 && d <= .5) dragEdge(e);
   }
   if (drag.changes.length) { undoStack.push(drag.changes); redoStack = []; }
   drag = null; checkWin(); render();
+}
+function cancelDraw() {                    // second finger landed: undo what the first one started
+  for (let i = drag.changes.length - 1; i >= 0; i--) game.edges[drag.changes[i][0]] = drag.changes[i][1];
+  drag = null; render();
+}
+
+// ----- two-finger pinch zoom / pan of the board -----
+const stage = $('stage'), boardEl = document.querySelector('.board');
+const pts = new Map();
+let zoom = { s: 1, tx: 0, ty: 0 }, pinch = null, holdDraw = false;
+function applyZoom() { boardEl.style.transform = zoom.s === 1 && !zoom.tx && !zoom.ty ? '' : `translate(${zoom.tx}px,${zoom.ty}px) scale(${zoom.s})`; }
+function resetZoom() { zoom = { s: 1, tx: 0, ty: 0 }; pinch = null; applyZoom(); }
+function pair() { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+function startPinch() {
+  const p = pair(), sr = stage.getBoundingClientRect();
+  const L = boardEl.offsetLeft, T = boardEl.offsetTop;
+  // board-local point under the fingers' midpoint
+  pinch = { d0: p.d, s0: zoom.s, qx: (p.x - sr.left - L - zoom.tx) / zoom.s, qy: (p.y - sr.top - T - zoom.ty) / zoom.s, L, T };
+}
+function movePinch() {
+  const p = pair(), sr = stage.getBoundingClientRect(), { L, T } = pinch;
+  const s = clamp(pinch.s0 * p.d / pinch.d0, 1, 3);
+  let tx = p.x - sr.left - L - s * pinch.qx, ty = p.y - sr.top - T - s * pinch.qy;
+  const bw = boardEl.offsetWidth * s, bh = boardEl.offsetHeight * s;
+  const lim = (t, off, size, room) => { const a = -off, b = room - off - size; return clamp(t, Math.min(a, b), Math.max(a, b)); };
+  zoom = { s, tx: lim(tx, L, bw, sr.width), ty: lim(ty, T, bh, sr.height) };
+  applyZoom();
+}
+stage.addEventListener('pointerdown', ev => {
+  if (!game || ev.target.closest('.win')) return;
+  ev.preventDefault();
+  pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  try { stage.setPointerCapture(ev.pointerId); } catch (e) {}
+  if (pts.size === 2) { if (drag) cancelDraw(); startPinch(); return; }
+  if (pts.size > 2 || holdDraw) return;
+  if (!game.done && !game.revealed && ev.target.closest('svg')) startDraw(ev);
+});
+stage.addEventListener('pointermove', ev => {
+  if (!pts.has(ev.pointerId)) return;
+  pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (pinch && pts.size >= 2) movePinch();
+  else if (drag && ev.pointerId === drag.id) moveDraw(ev);
+});
+const lift = ev => {
+  if (!pts.has(ev.pointerId)) return;
+  pts.delete(ev.pointerId);
+  if (drag && ev.pointerId === drag.id) endDraw(ev.type === 'pointerup');
+  if (pinch && pts.size < 2) {
+    pinch = null; holdDraw = pts.size > 0;   // the finger left behind must not start drawing
+    if (zoom.s < 1.05) resetZoom();
+  }
+  if (pts.size === 0) holdDraw = false;
 };
-svgEl.addEventListener('pointerup', endDrag);
-svgEl.addEventListener('pointercancel', endDrag);
+stage.addEventListener('pointerup', lift);
+stage.addEventListener('pointercancel', lift);
 
 function setMode(m) { mode = m; $('mLine').setAttribute('aria-pressed', m === 1); $('mX').setAttribute('aria-pressed', m === 2); }
 $('mLine').addEventListener('click', () => setMode(1));
@@ -882,7 +931,7 @@ function restart() {
   undoStack = []; redoStack = []; render(); startClock();
 }
 $('again').addEventListener('click', restart);
-$('next').addEventListener('click', () => { $('win').classList.remove('on'); newGame(); });
+$('next').addEventListener('click', () => { $('win').classList.remove('on'); show('setup'); });
 
 // ----- keep state across page reloads -----
 const snap = () => ({ game: game ? { ...game, elapsed: elapsed() } : null, view, size: $('size').value, diff: $('diff').value, cw: $('cw').value, ch: $('ch').value });
