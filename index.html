@@ -70,6 +70,7 @@ select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius
       <option value="0">쉬움</option>
       <option value="1" selected>보통</option>
       <option value="2">어려움</option>
+      <option value="3">전문가</option>
     </select>
   </label>
   <div class="custom" id="custom">
@@ -299,7 +300,9 @@ function regionToEdges(T, inside) {
 // Edge rules + loop tracking + inside/outside colouring (union-find with parity).
 // clues: Int8Array length NC, -1 = no clue. Returns {count, aborted, solution, nodes}
 function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1) {
-  // logic >= 0: no search; deduce only (0 = rules, 1 = rules + one-step lookahead). Returns {solved}
+  // logic >= 1: no search, deduce only, with techniques up to that tier (cumulative):
+  //   1 basic counting rules, 2 + short trial (patterns), 3 + inside/outside colouring, 4 + deep trial
+  // Returns {solved, state}
   // avoid: a known solution; if given, only solutions different from it are counted
   const { NE, NVX, NC, eV, vE, cE } = T;
   const OUT = NC; // virtual outside cell
@@ -316,6 +319,8 @@ function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1)
   let fRoot = 0, fPar = 0;
   const find = x => { let p = 0; while (par[x] !== x) { p ^= pty[x]; x = par[x]; } fRoot = x; fPar = p; return x; };
   let totalOn = 0, closed = 0;
+  let useColor = logic < 0 || logic >= 3;
+  let budget = -1, overBudget = false;  // short-trial step limit (-1 = none)
   const trail = new Int32Array((NE + NC + 8) * 7 * 2); let tp = 0;
   const qV = [], qC = [];
   const inQV = new Uint8Array(NVX), inQC = new Uint8Array(NC);
@@ -354,7 +359,8 @@ function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1)
     if (c1 < NC) { cUn[c1]--; if (val) cOn[c1]++; }
     if (c2 < NC) { cUn[c2]--; if (val) cOn[c2]++; }
     pushV(a); pushV(b); pushC(c1); pushC(c2);
-    if (ok && !union(c1, c2, val)) ok = false;
+    if (useColor && ok && !union(c1, c2, val)) ok = false;
+    if (budget >= 0 && --budget < 0) overBudget = true;
     return ok;
   }
   function undoTo(mark) {
@@ -379,8 +385,9 @@ function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1)
   function clearQ() { for (const v of qV) inQV[v] = 0; for (const c of qC) inQC[c] = 0; qV.length = 0; qC.length = 0; }
   function local() {
     while (qV.length || qC.length) {
+      if (overBudget) return true;
       if (closed) { for (let e = 0; e < NE; e++) if (st[e] === -1 && !assign(e, 0)) return false; }
-      while (qV.length) {
+      while (qV.length && !overBudget) {
         const v = qV.pop(); inQV[v] = 0;
         const on = vOn[v], un = vUn[v];
         if (on > 2) return false;
@@ -397,7 +404,7 @@ function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1)
           }
         } else if (un === 1) { for (const e of vE[v]) if (st[e] === -1 && !assign(e, 0)) return false; }
       }
-      while (qC.length && !qV.length) {
+      while (qC.length && !qV.length && !overBudget) {
         const c = qC.pop(); inQC[c] = 0;
         const k = clues[c], on = cOn[c], un = cUn[c];
         if (on > k || on + un < k) return false;
@@ -412,7 +419,7 @@ function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1)
   function propagate() {
     for (;;) {
       if (!local()) return false;
-      if (closed) return true;
+      if (closed || !useColor) return true;
       let changed = false;
       // colour deductions on unknown edges
       for (let e = 0; e < NE; e++) if (st[e] === -1) {
@@ -481,24 +488,44 @@ function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1)
   }
   for (let v = 0; v < NVX; v++) pushV(v);
   for (let c = 0; c < NC; c++) pushC(c);
-  if (logic >= 0) {
-    let ok = propagate();
-    if (ok && logic >= 1) {
-      // one-step lookahead over candidate edges, repeated until nothing changes
-      let changed = true;
-      while (ok && changed && !closed) {
-        changed = false;
-        for (let e = 0; e < NE && ok; e++) {
-          if (st[e] !== -1) continue;
-          for (let val = 1; val >= 0; val--) {
-            const mark = tp;
-            const good = assign(e, val) && propagate();
-            clearQ(); undoTo(mark);
-            if (!good) { ok = assign(e, 1 - val) && propagate(); changed = true; break; }
-          }
-          if (closed) break;
+  if (logic >= 1) {
+    const SHORT = 8; // a "pattern" = contradiction reached within this many forced moves
+    // try e = val with limited (or full) reasoning; true if it leads to a contradiction
+    const refutes = (e, val, short) => {
+      const mark = tp;
+      if (short) { budget = SHORT; overBudget = false; }
+      const bad = !(assign(e, val) && (short ? local() : propagate())) && !overBudget;
+      budget = -1; overBudget = false;
+      clearQ(); undoTo(mark);
+      return bad;
+    };
+    // deep trials only where a contradiction can start: next to a line end or a number
+    const near = e => {
+      const a = eV[2 * e], b = eV[2 * e + 1];
+      if (vOn[a] === 1 || vOn[b] === 1) return true;
+      const c1 = eC[2 * e], c2 = eC[2 * e + 1];
+      return (c1 < NC && clues[c1] >= 0) || (c2 < NC && clues[c2] >= 0);
+    };
+    const ptr = [0, 0];
+    // one deduction with the given trial kind; scans round-robin from where it last stopped
+    const tryPhase = (short) => {
+      const k = short ? 0 : 1;
+      for (let n = 0; n < NE; n++) {
+        const e = (ptr[k] + n) % NE;
+        if (st[e] !== -1 || (!short && !near(e))) continue;
+        for (let val = 1; val >= 0; val--) if (refutes(e, val, short)) {
+          ptr[k] = (e + 1) % NE;
+          ok = assign(e, 1 - val) && propagate();
+          return true;
         }
       }
+      return false;
+    };
+    let ok = propagate();
+    while (ok && !closed) {
+      if (logic >= 2 && tryPhase(true)) continue;
+      if (logic >= 4 && tryPhase(false)) continue;
+      break;
     }
     clearQ();
     return { solved: ok && closed === 1 && full(), state: Uint8Array.from(st, x => x === 1 ? 1 : 0) };
@@ -511,35 +538,37 @@ function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1)
 }
 
 // ---------- puzzle generator ----------
-// difficulty: 0 easy (keep ~extra clues), 1 normal, 2 hard (minimal)
+// difficulty 0..3 = 쉬움, 보통, 어려움, 전문가 -> reasoning tier 1..4.
+// A puzzle of tier t is solvable with tier-t techniques and (when possible) NOT with tier t-1.
 function* generateSteps(H, W, seed, difficulty = 1) {
   const rand = rng(seed);
   const T = makeTopo(H, W);
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const region = genRegion(H, W, rand);
-    const sol = regionToEdges(T, region);
-    const full = new Int8Array(T.NC);
-    for (let c = 0; c < T.NC; c++) full[c] = T.cE[c].reduce((s, e) => s + sol[e], 0);
-    const clues = Int8Array.from(full);
-    const level = difficulty >= 2 ? 1 : 0;
-    if (!solve(T, clues, 0, 0, null, level).solved) continue;
+  const tier = Math.max(1, Math.min(4, difficulty + 1));
+  const can = (clues, t) => solve(T, clues, 0, 0, null, t).solved;
+  let fallback = null;
+  const ATTEMPTS = 8;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const sol = regionToEdges(T, genRegion(H, W, rand));
+    const clues = new Int8Array(T.NC);
+    for (let c = 0; c < T.NC; c++) clues[c] = T.cE[c].reduce((s, e) => s + sol[e], 0);
+    if (!can(clues, tier)) continue;
     const order = [...Array(T.NC).keys()];
     for (let i = order.length - 1; i > 0; i--) { const j = (rand() * (i + 1)) | 0; [order[i], order[j]] = [order[j], order[i]]; }
-    const keepRatio = difficulty === 0 ? 0.6 : 0;
-    const minKeep = Math.floor(T.NC * keepRatio);
-        let kept = T.NC, done = 0;
+    let done = 0;
     for (const c of order) {
       done++;
-      if (kept <= minKeep) break;
       const old = clues[c]; clues[c] = -1;
-      const r = solve(T, clues, 0, 0, null, level);
-      if (r.solved) kept--; else clues[c] = old;
-      yield { progress: done / T.NC };
+      if (!can(clues, tier)) clues[c] = old;
+      yield { progress: Math.min(.99, (Math.min(attempt, ATTEMPTS - 1) + done / T.NC) / ATTEMPTS) };
     }
-    const fin = solve(T, clues, 0, 0, null, level);
+    const fin = solve(T, clues, 0, 0, null, tier);
     if (!fin.solved || fin.state.some((x, i) => x !== sol[i])) continue; // safety net
-    return { H, W, clues, solution: sol, T };
+    const puzzle = { H, W, clues, solution: sol, T, tier };
+    if (tier === 1 || !can(clues, tier - 1)) return puzzle;   // really needs this tier
+    if (!fallback) fallback = puzzle;
+    if (attempt >= ATTEMPTS - 1 && fallback) return fallback;
   }
+  if (fallback) return fallback;
   throw new Error('generation failed');
 }
 function generate(H, W, seed, difficulty) {
@@ -557,7 +586,7 @@ let game = null;          // {H,W,clues[],sol[],edges[],elapsed,done,revealed,di
 let mode = 1;             // 1 line, 2 X
 let undoStack = [], redoStack = [], tick = null, t0 = 0;
 let topo = null, view = 'setup';
-const NAMES = ['쉬움', '보통', '어려움'];
+const NAMES = ['쉬움', '보통', '어려움', '전문가'];
 
 const fmt = s => { s = Math.floor(s); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
 const elapsed = () => game ? game.elapsed + (game.done || !t0 ? 0 : (performance.now() - t0) / 1000) : 0;
