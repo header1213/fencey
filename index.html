@@ -106,6 +106,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .dot.bad{fill:var(--err)}
 .ln.err{stroke:var(--err)}
 .ln{stroke:var(--line);stroke-width:.13;stroke-linecap:round}
+.ln.hint:not(.err){stroke:var(--miss)}
 .ln.wrong{stroke:var(--err)}
 .ln.miss{stroke:var(--miss)}
 .x{stroke:var(--xm);stroke-width:.05;stroke-linecap:round;opacity:.85}
@@ -156,6 +157,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
     <button class="tool ico" id="moreBtn" type="button" aria-label="더 보기" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></svg></button>
   </div>
   <div class="menu" id="menu" role="menu">
+    <button type="button" role="menuitem" id="hint">힌트</button>
     <button type="button" role="menuitem" id="clear">모두 지우기</button>
     <button type="button" role="menuitem" id="reveal">정답 보기</button>
   </div>
@@ -163,7 +165,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
     <div class="board"><svg id="svg" role="img" aria-label="Fencey 보드"></svg></div>
     <div class="win" id="win"><div>
       <h2>완성!</h2>
-      <p>기록 <b id="wtime">0:00</b></p>
+      <p>기록 <b id="wtime">0:00</b><span id="whint"></span></p>
       <div class="row"><button type="button" id="again">다시 풀기</button><button type="button" class="pri" id="next">홈 화면</button></div>
     </div></div>
   </div>
@@ -299,7 +301,8 @@ function regionToEdges(T, inside) {
 // ---------- solver: counts solutions up to `limit`, with node budget ----------
 // Edge rules + loop tracking + inside/outside colouring (union-find with parity).
 // clues: Int8Array length NC, -1 = no clue. Returns {count, aborted, solution, nodes}
-function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1) {
+function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1, init = null, hint = false) {
+  // init: known edge states (-1/0/1) to start from; hint: return the easiest next line instead of solving
   // logic >= 1: no search, deduce only, with techniques up to that tier (cumulative):
   //   1 basic counting rules, 2 + short trial (patterns), 3 + inside/outside colouring, 4 + deep trial
   // Returns {solved, state}
@@ -521,6 +524,53 @@ function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1)
       }
       return false;
     };
+    if (hint) {
+      // start from what the player already has right
+      if (init) for (let e = 0; e < NE; e++) if (init[e] !== -1 && st[e] === -1) assign(e, init[e]);
+      clearQ();
+      // everything the basic rules force from the current picture, one step deep (no chaining)
+      const pass = () => {
+        const f = [], seen = new Uint8Array(NE);
+        const add = (e, v) => { if (st[e] === -1 && !seen[e]) { seen[e] = 1; f.push([e, v]); } };
+        for (let v = 0; v < NVX; v++) {
+          const on = vOn[v], un = vUn[v]; if (un === 0) continue;
+          if (on === 2) { for (const e of vE[v]) add(e, 0); }
+          else if (on === 1) {
+            if (un === 1) { for (const e of vE[v]) add(e, 1); }
+            else for (const e of vE[v]) { const o = eV[2 * e] === v ? eV[2 * e + 1] : eV[2 * e]; if (o === partner[v] && segLen[v] < totalOn) add(e, 0); }
+          } else if (un === 1) { for (const e of vE[v]) add(e, 0); }
+        }
+        for (let c = 0; c < NC; c++) {
+          const k = clues[c]; if (k < 0 || cUn[c] === 0) continue;
+          if (cOn[c] === k) { for (const e of cE[c]) add(e, 0); }
+          else if (cOn[c] + cUn[c] === k) { for (const e of cE[c]) add(e, 1); }
+        }
+        return f;
+      };
+      const done = (e, t) => { clearQ(); return { hint: e, tier: t }; };
+      for (let guard = 0; guard < NE * 2; guard++) {
+        const f = pass();
+        if (f.length) {
+          const ons = f.filter(x => x[1] === 1);
+          if (ons.length) return done(ons[(Math.random() * ons.length) | 0][0], 1);
+          for (const [e] of f) assign(e, 0);   // only ✕s so far: apply them and look one step further
+          clearQ(); continue;
+        }
+        // nothing basic left: one deduction from the next tier up
+        let d = null;
+        for (let e = 0; e < NE && !d; e++) if (st[e] === -1) for (let val = 1; val >= 0; val--) if (refutes(e, val, true)) { d = [e, 1 - val, 2]; break; }
+        for (let e = 0; e < NE && !d; e++) if (st[e] === -1) {
+          find(eC[2 * e]); const r1 = fRoot, p1 = fPar; find(eC[2 * e + 1]);
+          if (r1 === fRoot) d = [e, p1 ^ fPar, 3];
+        }
+        for (let e = 0; e < NE && !d; e++) if (st[e] === -1 && near(e)) for (let val = 1; val >= 0; val--) if (refutes(e, val, false)) { d = [e, 1 - val, 4]; break; }
+        if (!d) break;
+        if (d[1] === 1) return done(d[0], d[2]);
+        assign(d[0], 0); clearQ();
+      }
+      clearQ();
+      return { hint: -1, tier: 0 };
+    }
     let ok = propagate();
     while (ok && !closed) {
       if (logic >= 2 && tryPhase(true)) continue;
@@ -638,7 +688,7 @@ function finish(p, seed, diff) {
   $('start').disabled = false; $('start').textContent = '게임 시작';
   $('prog').classList.remove('on');
   if (!p) { $('start').textContent = '다시 시도해 주세요'; return; }
-  game = { H: p.H, W: p.W, clues: Array.from(p.clues), sol: Array.from(p.solution), edges: new Array(p.T.NE).fill(0), elapsed: 0, done: false, revealed: false, diff, seed };
+  game = { H: p.H, W: p.W, clues: Array.from(p.clues), sol: Array.from(p.solution), edges: new Array(p.T.NE).fill(0), elapsed: 0, done: false, revealed: false, diff, seed, hints: [], hintCount: 0 };
   undoStack = []; redoStack = [];
   load(); show('play');
 }
@@ -731,8 +781,10 @@ function render() {
   const { NE, NC, cE } = topo, E = game.edges, rv = !!game.revealed;
   const ax = rv || !prefs.autoX ? null : autoX();
   let wrong = 0, miss = 0;
+  const hinted = new Set(game.hints || []);
   for (let e = 0; e < NE; e++) {
     const s = E[e], [ln, x] = lineEls[e], user = s === 1, ans = game.sol[e] === 1;
+    ln.classList.toggle('hint', !rv && user && hinted.has(e));
     if (rv) {
       ln.style.display = user || ans ? '' : 'none';
       ln.classList.toggle('wrong', user && !ans);
@@ -795,6 +847,8 @@ function render() {
   if (winOn && !wEl.classList.contains('on')) winShownAt = Date.now();
   wEl.classList.toggle('on', winOn);
   $('wtime').textContent = fmt(game.elapsed);
+  $('whint').textContent = game.hintCount ? ` · 힌트 ${game.hintCount}회` : '';
+  $('hint').disabled = game.done;
 }
 function checkWin() {
   if (game.done) return;
@@ -818,6 +872,7 @@ function nearest(x, y) {
 let drag = null;
 function setEdge(e, v) {
   const old = game.edges[e]; if (old === v) return;
+  if (game.hints?.length) game.hints = game.hints.filter(h => h !== e);
   game.edges[e] = v; drag.changes.push([e, old, v]);
   if (v === 1) tap();
 }
@@ -961,9 +1016,23 @@ $('clear').addEventListener('click', () => {
   ask('모두 지울까요?', game.revealed ? '처음부터 다시 풀어요. 타이머도 0부터 시작해요.' : '그린 선과 ✕를 모두 지워요. 되돌리기로 되살릴 수 있어요.', '지우기', () => {
     if (game.revealed) { restart(); return; }
     const ch = []; game.edges.forEach((v, e) => { if (v) ch.push([e, v, 0]); game.edges[e] = 0; });
+    game.hints = [];
     if (ch.length) { undoStack.push(ch); redoStack = []; }
     render();
   });
+});
+$('hint').addEventListener('click', () => {
+  closeMenu(); if (!game || game.done) return;
+  // what the player has right so far: correct lines and correct ✕s (mistakes are ignored)
+  const init = new Int8Array(topo.NE).fill(-1);
+  game.edges.forEach((v, e) => { if (v === 1 && game.sol[e]) init[e] = 1; else if (v === 2 && !game.sol[e]) init[e] = 0; });
+  let e = solve(topo, Int8Array.from(game.clues), 0, 0, null, 4, init, true).hint;
+  if (e < 0) { const left = game.sol.map((v, i) => v && game.edges[i] !== 1 ? i : -1).filter(i => i >= 0); e = left.length ? left[0] : -1; }
+  if (e < 0) return;
+  const old = game.edges[e];
+  game.edges[e] = 1; undoStack.push([[e, old, 1]]); redoStack = [];
+  game.hints = [...(game.hints || []), e]; game.hintCount = (game.hintCount || 0) + 1;
+  tap(); checkWin(); render();
 });
 $('reveal').addEventListener('click', () => {
   closeMenu(); if (!game || game.done) return;
@@ -989,7 +1058,7 @@ addEventListener('wheel', ev => { if (ev.ctrlKey) ev.preventDefault(); }, { pass
 addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ['+', '=', '-', '0'].includes(ev.key)) ev.preventDefault(); });
 
 function restart() {
-  game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0;
+  game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0; game.hints = []; game.hintCount = 0;
   undoStack = []; redoStack = []; render(); startClock();
 }
 // a phone's delayed click from the finishing tap can land on the win screen; ignore it
