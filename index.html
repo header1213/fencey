@@ -744,6 +744,23 @@ function render() {
     dotEls[v].classList.toggle('bad', bad); dotEls[v].setAttribute('r', bad ? .11 : .065);
     if (bad) for (const e of topo.vE[v]) if (E[e] === 1) errE[e] = 1;
   }
+  // closed loops before the puzzle is solved are always wrong (the answer is one loop through everything)
+  if (prefs.err && !rv && !game.done) {
+    const { eV, vE, NVX } = topo, deg = new Uint8Array(NVX), seen = new Uint8Array(NE);
+    for (let e = 0; e < NE; e++) if (E[e] === 1) { deg[eV[2 * e]]++; deg[eV[2 * e + 1]]++; }
+    for (let e0 = 0; e0 < NE; e0++) {
+      if (E[e0] !== 1 || seen[e0]) continue;
+      const comp = [], st = [e0]; seen[e0] = 1; let closed = true;
+      while (st.length) {
+        const e = st.pop(); comp.push(e);
+        for (const v of [eV[2 * e], eV[2 * e + 1]]) {
+          if (deg[v] !== 2) closed = false;
+          for (const f of vE[v]) if (E[f] === 1 && !seen[f]) { seen[f] = 1; st.push(f); }
+        }
+      }
+      if (closed) for (const e of comp) errE[e] = 1;
+    }
+  }
   if (!rv) for (let e = 0; e < NE; e++) lineEls[e][0].classList.toggle('err', !!errE[e]);
   const winOn = game.done && !rv, wEl = $('win');
   if (winOn && !wEl.classList.contains('on')) winShownAt = Date.now();
