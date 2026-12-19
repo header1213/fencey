@@ -767,28 +767,64 @@ function tap() {
   } catch (e) {}
 }
 const svgEl = $('svg');
+// grid units per screen pixel, so touch tolerances stay usable on big boards
+const unitPerPx = () => (topo.W + 2 * PAD) / svgEl.getBoundingClientRect().width;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function nearestVertex(x, y) {
+  const c = clamp(Math.round(x), 0, topo.W), r = clamp(Math.round(y), 0, topo.H);
+  return [r, c, Math.hypot(x - c, y - r)];
+}
+const edgeBetween = (r1, c1, r2, c2) => r1 === r2 ? topo.hI(r1, Math.min(c1, c2)) : topo.vI(Math.min(r1, r2), c1);
+// first edge of a drag decides whether the drag draws or erases
+function dragEdge(e) {
+  if (drag.target === undefined) { const cur = game.edges[e]; drag.target = cur === drag.m ? 0 : drag.m; drag.kind = cur === drag.m ? drag.m : 0; }
+  if (game.edges[e] !== drag.kind) return;
+  setEdge(e, drag.target);
+}
 svgEl.addEventListener('contextmenu', ev => ev.preventDefault());
 svgEl.addEventListener('pointerdown', ev => {
-  if (!game || game.done || game.revealed) return;
-  const [x, y] = toGrid(ev), [e, d] = nearest(x, y);
-  if (e < 0 || d > .5) return;
+  if (!game || game.done || game.revealed || drag) return;
   ev.preventDefault();
   svgEl.setPointerCapture(ev.pointerId);
-  const m = ev.button === 2 ? 2 : mode, cur = game.edges[e];
-  drag = { target: cur === m ? 0 : m, kind: cur === m ? m : 0, seen: new Set([e]), changes: [], id: ev.pointerId };
-  setEdge(e, drag.target); render();
+  const [x, y] = toGrid(ev), u = unitPerPx();
+  drag = { id: ev.pointerId, x0: x, y0: y, m: ev.button === 2 ? 2 : mode, moved: false, changes: [], anchor: null,
+           startTol: Math.max(.3, 10 * u), snap: clamp(18 * u, .3, .42) };
 });
 svgEl.addEventListener('pointermove', ev => {
   if (!drag || ev.pointerId !== drag.id) return;
-  const [x, y] = toGrid(ev), [e, d] = nearest(x, y);
-  if (e < 0 || d > .28 || drag.seen.has(e)) return;
-  drag.seen.add(e);
-  // drawing fills only empty edges; erasing removes only the kind erased at the start
-  if (game.edges[e] !== drag.kind) return;
-  setEdge(e, drag.target); render();
+  const [x, y] = toGrid(ev);
+  if (!drag.moved) {
+    if (Math.hypot(x - drag.x0, y - drag.y0) < drag.startTol) return;
+    drag.moved = true;
+    const [vr, vc, vd] = nearestVertex(drag.x0, drag.y0), [e0, ed] = nearest(drag.x0, drag.y0);
+    if (vd < .3 || e0 < 0 || ed > .3) drag.anchor = [vr, vc];
+    else {
+      // started on the middle of an edge: draw it only if the finger moves along it
+      const [x1, y1, x2, y2] = edgeEnds(e0), horiz = y1 === y2, dx = x - drag.x0, dy = y - drag.y0;
+      const along = horiz ? Math.abs(dx) > Math.abs(dy) * 1.5 : Math.abs(dy) > Math.abs(dx) * 1.5;
+      if (along) { dragEdge(e0); drag.anchor = (horiz ? dx > 0 : dy > 0) ? [y2, x2] : [y1, x1]; }
+      else drag.anchor = [vr, vc];
+    }
+    render();
+  }
+  const [vr, vc, vd] = nearestVertex(x, y);
+  if (vd > drag.snap) return;
+  let [ar, ac] = drag.anchor;
+  if (vr === ar && vc === ac) return;
+  if (vr !== ar && vc !== ac) return;      // diagonal jump: ignore, wait for a dot in line
+  while (ar !== vr || ac !== vc) {         // walk dot to dot (fills gaps from fast swipes)
+    const nr = ar + Math.sign(vr - ar), nc = ac + Math.sign(vc - ac);
+    dragEdge(edgeBetween(ar, ac, nr, nc)); ar = nr; ac = nc;
+  }
+  drag.anchor = [ar, ac];
+  render();
 });
 const endDrag = ev => {
   if (!drag || ev.pointerId !== drag.id) return;
+  if (!drag.moved && ev.type === 'pointerup') {   // plain tap: toggle the nearest edge
+    const [e, d] = nearest(drag.x0, drag.y0);
+    if (e >= 0 && d <= .5) dragEdge(e);
+  }
   if (drag.changes.length) { undoStack.push(drag.changes); redoStack = []; }
   drag = null; checkWin(); render();
 };
