@@ -735,11 +735,12 @@ function render() {
   $('redo').disabled = !redoStack.length || game.done;
   $('reveal').disabled = game.done;
   $('time').style.display = prefs.time ? '' : 'none';
-  // a dot where three or more lines meet is always wrong
+  // dots that are always wrong: three or more lines meet, or a line ends with every other way blocked by ✕
   const errE = new Uint8Array(NE);
   for (let v = 0; v < topo.NVX; v++) {
-    let on = 0; for (const e of topo.vE[v]) if (E[e] === 1) on++;
-    const bad = prefs.err && !rv && on >= 3;
+    let on = 0, open = 0;
+    for (const e of topo.vE[v]) { if (E[e] === 1) on++; else if (E[e] === 0 && !(ax && ax[e])) open++; }
+    const bad = prefs.err && !rv && (on >= 3 || (on === 1 && open === 0));
     dotEls[v].classList.toggle('bad', bad); dotEls[v].setAttribute('r', bad ? .11 : .065);
     if (bad) for (const e of topo.vE[v]) if (E[e] === 1) errE[e] = 1;
   }
