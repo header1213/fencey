@@ -177,9 +177,8 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 
 <div class="modal" id="prefs" role="dialog" aria-modal="true" aria-labelledby="prefsT"><div>
   <h3 id="prefsT">설정</h3>
-  <label class="opt"><span>자동 ✕ 표시<small>채워진 숫자·선 두 개가 모인 점 주변</small></span><input type="checkbox" id="pAuto" checked></label>
-  <label class="opt"><span>완성된 숫자 흐리게</span><input type="checkbox" id="pDim" checked></label>
-  <label class="opt"><span>타이머 표시</span><input type="checkbox" id="pTime" checked></label>
+  <label class="opt"><span>실수 표시<small>규칙에 어긋난 숫자를 빨갛게 강조</small></span><input type="checkbox" id="pErr" checked></label>
+  <label class="opt"><span>✕ 자동 표시<small>채워진 숫자·선 두 개가 모인 점 주변</small></span><input type="checkbox" id="pAuto" checked></label>
   <div class="row"><button type="button" class="pri" id="prefsOk">닫기</button></div>
 </div></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="logoArt"><rect x="12" y="12" width="40" height="40" fill="none" stroke="#356f56" stroke-width="4.5" stroke-linejoin="round"/><g fill="#1f2723"><circle cx="12" cy="12" r="3.6"/><circle cx="52" cy="12" r="3.6"/><circle cx="12" cy="52" r="3.6"/><circle cx="52" cy="52" r="3.6"/><path d="M24.1 43V21H30.88V43ZM27.33 35.27V29.93H38.74V35.27ZM27.33 26.78V21H39.9V26.78Z"/></g></g></defs></svg>
@@ -715,8 +714,8 @@ function render() {
     const t = numEls[c]; if (!t) continue;
     let on = 0, x = 0; for (const e of cE[c]) { if (E[e] === 1) on++; else if (E[e] === 2 || ax2[e]) x++; }
     const k = game.clues[c];
-    t.classList.toggle('bad', on > k || 4 - x < k);
-    t.classList.toggle('ok', prefs.dim && on === k);
+    t.classList.toggle('bad', prefs.err && (on > k || 4 - x < k));
+    t.classList.toggle('ok', on === k);
   }
   const meta = $('meta');
   if (rv) {
@@ -726,7 +725,6 @@ function render() {
   $('undo').disabled = !undoStack.length || game.done;
   $('redo').disabled = !redoStack.length || game.done;
   $('reveal').disabled = game.done;
-  $('time').style.visibility = prefs.time ? '' : 'hidden';
   $('win').classList.toggle('on', game.done && !rv);
   $('wtime').textContent = fmt(game.elapsed);
 }
@@ -812,10 +810,10 @@ $('reveal').addEventListener('click', () => {
     stopClock(); game.revealed = true; game.done = true; showTime(); render();
   });
 });
-const prefs = { autoX: true, dim: true, time: true };
+const prefs = { err: true, autoX: true };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('fencey-prefs') || '{}')); } catch (e) {}
-$('pAuto').checked = prefs.autoX; $('pDim').checked = prefs.dim; $('pTime').checked = prefs.time;
-for (const [id, key] of [['pAuto', 'autoX'], ['pDim', 'dim'], ['pTime', 'time']])
+$('pErr').checked = prefs.err; $('pAuto').checked = prefs.autoX;
+for (const [id, key] of [['pErr', 'err'], ['pAuto', 'autoX']])
   $(id).addEventListener('change', () => { prefs[key] = $(id).checked; try { localStorage.setItem('fencey-prefs', JSON.stringify(prefs)); } catch (e) {} if (game) render(); });
 $('setBtn').addEventListener('click', () => { closeMenu(); $('prefs').classList.add('on'); });
 $('prefsOk').addEventListener('click', () => $('prefs').classList.remove('on'));
