@@ -179,8 +179,11 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
   <h3 id="prefsT">설정</h3>
   <label class="opt"><span>실수 표시<small>규칙에 어긋난 숫자를 빨갛게 강조</small></span><input type="checkbox" id="pErr" checked></label>
   <label class="opt"><span>✕ 자동 표시<small>채워진 숫자·선 두 개가 모인 점 주변</small></span><input type="checkbox" id="pAuto" checked></label>
+  <label class="opt"><span>햅틱<small>선을 그을 때 가볍게 진동</small></span><input type="checkbox" id="pHap" checked></label>
+  <label class="opt"><span>타이머 표시</span><input type="checkbox" id="pTime" checked></label>
   <div class="row"><button type="button" class="pri" id="prefsOk">닫기</button></div>
 </div></div>
+<label id="hapL" aria-hidden="true" style="position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden"><input type="checkbox" switch tabindex="-1"></label>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="logoArt"><rect x="12" y="12" width="40" height="40" fill="none" stroke="#356f56" stroke-width="4.5" stroke-linejoin="round"/><g fill="#1f2723"><circle cx="12" cy="12" r="3.6"/><circle cx="52" cy="12" r="3.6"/><circle cx="12" cy="52" r="3.6"/><circle cx="52" cy="52" r="3.6"/><path d="M24.1 43V21H30.88V43ZM27.33 35.27V29.93H38.74V35.27ZM27.33 26.78V21H39.9V26.78Z"/></g></g></defs></svg>
 
 <script>
@@ -725,6 +728,7 @@ function render() {
   $('undo').disabled = !undoStack.length || game.done;
   $('redo').disabled = !redoStack.length || game.done;
   $('reveal').disabled = game.done;
+  $('time').style.display = prefs.time ? '' : 'none';
   $('win').classList.toggle('on', game.done && !rv);
   $('wtime').textContent = fmt(game.elapsed);
 }
@@ -751,6 +755,16 @@ let drag = null;
 function setEdge(e, v) {
   const old = game.edges[e]; if (old === v) return;
   game.edges[e] = v; drag.changes.push([e, old, v]);
+  if (v === 1) tap();
+}
+// short tick: vibration API where supported (Android); hidden native switch on iOS 18+ Safari
+const coarse = matchMedia('(pointer: coarse)').matches;
+function tap() {
+  if (!prefs.haptic || !coarse) return;
+  try {
+    if (navigator.vibrate && navigator.vibrate(12)) return;
+    $('hapL').click();
+  } catch (e) {}
 }
 const svgEl = $('svg');
 svgEl.addEventListener('contextmenu', ev => ev.preventDefault());
@@ -810,10 +824,10 @@ $('reveal').addEventListener('click', () => {
     stopClock(); game.revealed = true; game.done = true; showTime(); render();
   });
 });
-const prefs = { err: true, autoX: true };
+const prefs = { err: true, autoX: true, haptic: true, time: true };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('fencey-prefs') || '{}')); } catch (e) {}
-$('pErr').checked = prefs.err; $('pAuto').checked = prefs.autoX;
-for (const [id, key] of [['pErr', 'err'], ['pAuto', 'autoX']])
+$('pErr').checked = prefs.err; $('pAuto').checked = prefs.autoX; $('pHap').checked = prefs.haptic; $('pTime').checked = prefs.time;
+for (const [id, key] of [['pErr', 'err'], ['pAuto', 'autoX'], ['pHap', 'haptic'], ['pTime', 'time']])
   $(id).addEventListener('change', () => { prefs[key] = $(id).checked; try { localStorage.setItem('fencey-prefs', JSON.stringify(prefs)); } catch (e) {} if (game) render(); });
 $('setBtn').addEventListener('click', () => { closeMenu(); $('prefs').classList.add('on'); });
 $('prefsOk').addEventListener('click', () => $('prefs').classList.remove('on'));
