@@ -102,6 +102,8 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .num.ok{fill:var(--mute);opacity:.55}
 .num.bad{fill:var(--err);font-weight:700;opacity:1}
 .dot{fill:var(--dot)}
+.dot.bad{fill:var(--err)}
+.ln.err{stroke:var(--err)}
 .ln{stroke:var(--line);stroke-width:.13;stroke-linecap:round}
 .ln.wrong{stroke:var(--err)}
 .ln.miss{stroke:var(--miss)}
@@ -135,7 +137,8 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .opt input:checked{background:var(--line)}
 .opt input:checked::after{transform:translateX(20px)}
 .win{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);backdrop-filter:blur(2px)}
-.win.on{display:grid}
+.win.on{display:grid;animation:winIn .6s step-end}
+@keyframes winIn{from{pointer-events:none}to{pointer-events:auto}}
 .win>div{background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:22px 26px;text-align:center;box-shadow:0 10px 40px rgb(0 0 0/.15)}
 .win h2{margin:0;font-size:36px;font-weight:900;line-height:1.1}
 .win p{margin:6px 0 16px;color:var(--mute)}
@@ -616,7 +619,7 @@ $('back').addEventListener('click', () => show('setup'));
 
 // ----- board -----
 const PAD = 0.5;
-let lineEls = [], numEls = [];
+let lineEls = [], numEls = [], dotEls = [];
 function load() {
   topo = makeTopo(game.H, game.W);
   if (typeof resetZoom === 'function') resetZoom();
@@ -667,7 +670,8 @@ function build() {
     const x = el('path', { class: 'x', d: `M${mx - s} ${my - s}L${mx + s} ${my + s}M${mx + s} ${my - s}L${mx - s} ${my + s}` }, gX);
     lineEls.push([ln, x]);
   }
-  for (let r = 0; r <= H; r++) for (let c = 0; c <= W; c++) el('circle', { class: 'dot', cx: c, cy: r, r: .065 }, gD);
+  dotEls = [];
+  for (let r = 0; r <= H; r++) for (let c = 0; c <= W; c++) dotEls.push(el('circle', { class: 'dot', cx: c, cy: r, r: .065 }, gD));
   fit();
 }
 function fit() {
@@ -731,7 +735,18 @@ function render() {
   $('redo').disabled = !redoStack.length || game.done;
   $('reveal').disabled = game.done;
   $('time').style.display = prefs.time ? '' : 'none';
-  $('win').classList.toggle('on', game.done && !rv);
+  // a dot where three or more lines meet is always wrong
+  const errE = new Uint8Array(NE);
+  for (let v = 0; v < topo.NVX; v++) {
+    let on = 0; for (const e of topo.vE[v]) if (E[e] === 1) on++;
+    const bad = prefs.err && !rv && on >= 3;
+    dotEls[v].classList.toggle('bad', bad); dotEls[v].setAttribute('r', bad ? .11 : .065);
+    if (bad) for (const e of topo.vE[v]) if (E[e] === 1) errE[e] = 1;
+  }
+  if (!rv) for (let e = 0; e < NE; e++) lineEls[e][0].classList.toggle('err', !!errE[e]);
+  const winOn = game.done && !rv, wEl = $('win');
+  if (winOn && !wEl.classList.contains('on')) winShownAt = Date.now();
+  wEl.classList.toggle('on', winOn);
   $('wtime').textContent = fmt(game.elapsed);
 }
 function checkWin() {
@@ -930,8 +945,11 @@ function restart() {
   game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0;
   undoStack = []; redoStack = []; render(); startClock();
 }
-$('again').addEventListener('click', restart);
-$('next').addEventListener('click', () => { $('win').classList.remove('on'); show('setup'); });
+// a phone's delayed click from the finishing tap can land on the win screen; ignore it
+let winShownAt = 0;
+const winReady = () => Date.now() - winShownAt > 600;
+$('again').addEventListener('click', () => { if (winReady()) restart(); });
+$('next').addEventListener('click', () => { if (!winReady()) return; $('win').classList.remove('on'); show('setup'); });
 
 // ----- keep state across page reloads -----
 const snap = () => ({ game: game ? { ...game, elapsed: elapsed() } : null, view, size: $('size').value, diff: $('diff').value, cw: $('cw').value, ch: $('ch').value });
