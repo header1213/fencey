@@ -870,11 +870,24 @@ function nearest(x, y) {
   return [best, bd];
 }
 let drag = null;
+const isHint = e => !!game.hints?.includes(e);
+function setHint(e, on) {
+  const h = (game.hints || []).filter(x => x !== e);
+  if (on) h.push(e);
+  game.hints = h;
+}
 function setEdge(e, v) {
   const old = game.edges[e]; if (old === v) return;
-  if (game.hints?.length) game.hints = game.hints.filter(h => h !== e);
-  game.edges[e] = v; drag.changes.push([e, old, v]);
+  drag.changes.push([e, old, v, isHint(e), false]);
+  setHint(e, false);
+  game.edges[e] = v;
   if (v === 1) tap();
+}
+// drawing over a hint line keeps the line and makes it the player's own (dark)
+function claim(e) {
+  drag.changes.push([e, 1, 1, true, false]);
+  setHint(e, false);
+  tap();
 }
 // short tick: vibration API where supported (Android); hidden native switch on iOS 18+ Safari
 const coarse = matchMedia('(pointer: coarse)').matches;
@@ -896,7 +909,12 @@ function nearestVertex(x, y) {
 const edgeBetween = (r1, c1, r2, c2) => r1 === r2 ? topo.hI(r1, Math.min(c1, c2)) : topo.vI(Math.min(r1, r2), c1);
 // first edge of a drag decides whether the drag draws or erases
 function dragEdge(e) {
-  if (drag.target === undefined) { const cur = game.edges[e]; drag.target = cur === drag.m ? 0 : drag.m; drag.kind = cur === drag.m ? drag.m : 0; }
+  if (drag.target === undefined) {
+    const cur = game.edges[e];
+    if (drag.m === 1 && cur === 1 && isHint(e)) { drag.target = 1; drag.kind = 0; }   // starts on a hint line: draw
+    else { drag.target = cur === drag.m ? 0 : drag.m; drag.kind = cur === drag.m ? drag.m : 0; }
+  }
+  if (drag.target === 1 && game.edges[e] === 1 && isHint(e)) { claim(e); return; }
   if (game.edges[e] !== drag.kind) return;
   setEdge(e, drag.target);
 }
@@ -1000,8 +1018,16 @@ stage.addEventListener('pointercancel', lift);
 function setMode(m) { mode = m; $('mLine').setAttribute('aria-pressed', m === 1); $('mX').setAttribute('aria-pressed', m === 2); }
 $('mLine').addEventListener('click', () => setMode(1));
 $('mX').addEventListener('click', () => setMode(2));
-$('undo').addEventListener('click', () => { const g = undoStack.pop(); if (!g) return; for (let i = g.length - 1; i >= 0; i--) game.edges[g[i][0]] = g[i][1]; redoStack.push(g); render(); });
-$('redo').addEventListener('click', () => { const g = redoStack.pop(); if (!g) return; for (const [e, , v] of g) game.edges[e] = v; undoStack.push(g); checkWin(); render(); });
+$('undo').addEventListener('click', () => {
+  const g = undoStack.pop(); if (!g) return;
+  for (let i = g.length - 1; i >= 0; i--) { const [e, old, , hb] = g[i]; game.edges[e] = old; if (g[i].length > 3) setHint(e, hb); }
+  redoStack.push(g); render();
+});
+$('redo').addEventListener('click', () => {
+  const g = redoStack.pop(); if (!g) return;
+  for (const c of g) { const [e, , v, , ha] = c; game.edges[e] = v; if (c.length > 3) setHint(e, ha); }
+  undoStack.push(g); checkWin(); render();
+});
 // ----- menu, confirm dialog, settings -----
 const menu = $('menu'), moreBtn = $('moreBtn');
 const closeMenu = () => { menu.classList.remove('on'); moreBtn.setAttribute('aria-expanded', 'false'); };
@@ -1015,7 +1041,7 @@ $('clear').addEventListener('click', () => {
   closeMenu(); if (!game) return;
   ask('모두 지울까요?', game.revealed ? '처음부터 다시 풀어요. 타이머도 0부터 시작해요.' : '그린 선과 ✕를 모두 지워요. 되돌리기로 되살릴 수 있어요.', '지우기', () => {
     if (game.revealed) { restart(); return; }
-    const ch = []; game.edges.forEach((v, e) => { if (v) ch.push([e, v, 0]); game.edges[e] = 0; });
+    const ch = []; game.edges.forEach((v, e) => { if (v) ch.push([e, v, 0, isHint(e), false]); game.edges[e] = 0; });
     game.hints = [];
     if (ch.length) { undoStack.push(ch); redoStack = []; }
     render();
@@ -1030,8 +1056,8 @@ $('hint').addEventListener('click', () => {
   if (e < 0) { const left = game.sol.map((v, i) => v && game.edges[i] !== 1 ? i : -1).filter(i => i >= 0); e = left.length ? left[0] : -1; }
   if (e < 0) return;
   const old = game.edges[e];
-  game.edges[e] = 1; undoStack.push([[e, old, 1]]); redoStack = [];
-  game.hints = [...(game.hints || []), e]; game.hintCount = (game.hintCount || 0) + 1;
+  game.edges[e] = 1; undoStack.push([[e, old, 1, false, true]]); redoStack = [];
+  setHint(e, true); game.hintCount = (game.hintCount || 0) + 1;
   tap(); checkWin(); render();
 });
 $('reveal').addEventListener('click', () => {
