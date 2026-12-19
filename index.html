@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Fencey 퍼즐 생성기</title>
 <meta name="claude:search" content="A Slitherlink-style loop puzzle game in Korean that generates a fresh random Fencey board with exactly one solution each time. Pick a grid size and difficulty, press start, then tap between dots to draw fence segments so every number matches its adjacent fences and all fences form one closed loop. Full-screen board with dark green fences, automatic X marks, timer, undo and an answer reveal that marks wrong and missing fences.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%23f3f1ec'/%3E%3Crect x='12' y='12' width='40' height='40' fill='none' stroke='%23356f56' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cg fill='%231f2723'%3E%3Ccircle cx='12' cy='12' r='3.6'/%3E%3Ccircle cx='52' cy='12' r='3.6'/%3E%3Ccircle cx='12' cy='52' r='3.6'/%3E%3Ccircle cx='52' cy='52' r='3.6'/%3E%3Cpath d='M24.1 43V21H30.88V43ZM27.33 35.27V29.93H38.74V35.27ZM27.33 26.78V21H39.9V26.78Z'/%3E%3C/g%3E%3C/svg%3E">
@@ -16,7 +16,9 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
-body.playing{overflow:hidden;height:100dvh;overscroll-behavior:none}
+html{touch-action:manipulation}
+html,body{overflow:hidden;height:100dvh;overscroll-behavior:none}
+@media (max-height:460px){html,body{overflow:auto;height:auto}}
 button,select,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--line);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -24,12 +26,13 @@ button,select,input{font:inherit;color:inherit}
 </head>
 <body>
 <style>
-main{max-width:640px;margin:0 auto;padding:16px 14px 40px}
+main{max-width:520px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
 main.hide{display:none}
-header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 2px 14px}
+header{text-align:center;margin:0 0 22px}
+header .logo{display:block;width:72px;height:72px;margin:0 auto 14px}
 h1{font-size:32px;line-height:1.05;font-weight:900;margin:0;letter-spacing:-.5px}
 h1 span{color:var(--line)}
-header p{margin:0;color:var(--mute);font-size:14px}
+header p{margin:8px 0 0;color:var(--mute);font-size:14px}
 .setup{background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .setup label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px;width:100%}
@@ -45,6 +48,7 @@ select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius
 </style>
 <main id="setupView">
 <header>
+  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#logoArt"/></svg>
   <h1>Fencey <span>생성기</span></h1>
   <p>매번 새로운, 정답이 하나뿐인 퍼즐</p>
 </header>
@@ -102,11 +106,33 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .ln.miss{stroke:var(--miss)}
 .x{stroke:var(--xm);stroke-width:.05;stroke-linecap:round;opacity:.85}
 .x.auto{opacity:.32}
+.play{position:relative}
+.ico{width:48px;height:48px;padding:0;display:grid;place-items:center}
+.ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .foot{display:flex;gap:8px}
-.foot .tool{flex:1 1 0}
-.seg{display:flex;background:var(--card);border:1px solid var(--edge);border-radius:14px;padding:3px;flex:none}
-.seg button{min-width:46px;height:38px;border:0;background:none;border-radius:11px;cursor:pointer;font-weight:700}
-.seg button[aria-pressed=true]{background:var(--line);color:light-dark(#fff,#0d1813)}
+.foot .sq{flex:0 0 58px;height:58px;font-size:24px;padding:0}
+.foot .mode{flex:1 1 0;height:58px;border:1px solid var(--edge);background:var(--card);border-radius:16px;cursor:pointer;font-weight:700;font-size:18px}
+.foot .mode[aria-pressed=true]{background:var(--line);border-color:var(--line);color:light-dark(#fff,#0d1813)}
+.menu{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 54px);right:12px;z-index:20;background:var(--card);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 32px rgb(0 0 0/.16);padding:6px;min-width:180px;display:none}
+.menu.on{display:block}
+.menu button{display:block;width:100%;height:48px;padding:0 14px;border:0;background:none;border-radius:10px;text-align:start;cursor:pointer;font-size:16px}
+.menu button:hover,.menu button:focus-visible{background:var(--soft)}
+.menu button:disabled{opacity:.4}
+.modal{position:fixed;inset:0;z-index:30;background:rgb(0 0 0/.32);display:none;place-items:center;padding:20px}
+.modal.on{display:grid}
+.modal>div{background:var(--card);border-radius:20px;padding:20px;width:min(360px,100%);box-shadow:0 16px 48px rgb(0 0 0/.2)}
+.modal h3{margin:0 0 6px;font-size:20px}
+.modal p{margin:0 0 16px;color:var(--mute);font-size:15px}
+.modal .row{display:flex;gap:8px;justify-content:flex-end}
+.modal .row button{height:46px;padding:0 18px;border-radius:12px;border:1px solid var(--edge);background:var(--bg);cursor:pointer;font-weight:700}
+.modal .row button.pri{background:var(--line);border-color:var(--line);color:light-dark(#fff,#0d1813)}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-bottom:1px solid var(--edge);cursor:pointer}
+.opt:last-of-type{border-bottom:0;margin-bottom:12px}
+.opt span small{display:block;color:var(--mute);font-size:13px}
+.opt input{appearance:none;width:48px;height:28px;border-radius:14px;background:var(--edge);position:relative;flex:none;cursor:pointer;margin:0;transition:background .15s}
+.opt input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 3px rgb(0 0 0/.25)}
+.opt input:checked{background:var(--line)}
+.opt input:checked::after{transform:translateX(20px)}
 .win{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);backdrop-filter:blur(2px)}
 .win.on{display:grid}
 .win>div{background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:22px 26px;text-align:center;box-shadow:0 10px 40px rgb(0 0 0/.15)}
@@ -121,8 +147,12 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
   <div class="top">
     <button class="back" id="back" type="button" aria-label="설정으로">‹</button>
     <div class="ttl"><div class="time" id="time">0:00</div><small id="meta"></small></div>
-    <button class="tool" id="undo" type="button" aria-label="되돌리기">↶</button>
-    <button class="tool" id="redo" type="button" aria-label="다시 실행">↷</button>
+    <button class="tool ico" id="setBtn" type="button" aria-label="설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button class="tool ico" id="moreBtn" type="button" aria-label="더 보기" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></svg></button>
+  </div>
+  <div class="menu" id="menu" role="menu">
+    <button type="button" role="menuitem" id="clear">모두 지우기</button>
+    <button type="button" role="menuitem" id="reveal">정답 보기</button>
   </div>
   <div class="stage" id="stage">
     <div class="board"><svg id="svg" role="img" aria-label="Fencey 보드"></svg></div>
@@ -133,14 +163,26 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
     </div></div>
   </div>
   <div class="foot">
-    <div class="seg" role="group" aria-label="입력 모드">
-      <button type="button" id="mLine" aria-pressed="true">선</button>
-      <button type="button" id="mX" aria-pressed="false">✕</button>
-    </div>
-    <button class="tool" id="clear" type="button">모두 지우기</button>
-    <button class="tool" id="reveal" type="button">정답 보기</button>
+    <button class="tool sq" id="undo" type="button" aria-label="되돌리기">↶</button>
+    <button class="tool sq" id="redo" type="button" aria-label="다시 실행">↷</button>
+    <button class="mode" type="button" id="mLine" aria-pressed="true">선</button>
+    <button class="mode" type="button" id="mX" aria-pressed="false">✕</button>
   </div>
 </section>
+
+<div class="modal" id="ask" role="dialog" aria-modal="true" aria-labelledby="askT"><div>
+  <h3 id="askT"></h3><p id="askP"></p>
+  <div class="row"><button type="button" id="askNo">취소</button><button type="button" class="pri" id="askOk"></button></div>
+</div></div>
+
+<div class="modal" id="prefs" role="dialog" aria-modal="true" aria-labelledby="prefsT"><div>
+  <h3 id="prefsT">설정</h3>
+  <label class="opt"><span>자동 ✕ 표시<small>채워진 숫자·선 두 개가 모인 점 주변</small></span><input type="checkbox" id="pAuto" checked></label>
+  <label class="opt"><span>완성된 숫자 흐리게</span><input type="checkbox" id="pDim" checked></label>
+  <label class="opt"><span>타이머 표시</span><input type="checkbox" id="pTime" checked></label>
+  <div class="row"><button type="button" class="pri" id="prefsOk">닫기</button></div>
+</div></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="logoArt"><rect x="12" y="12" width="40" height="40" fill="none" stroke="#356f56" stroke-width="4.5" stroke-linejoin="round"/><g fill="#1f2723"><circle cx="12" cy="12" r="3.6"/><circle cx="52" cy="12" r="3.6"/><circle cx="12" cy="52" r="3.6"/><circle cx="52" cy="52" r="3.6"/><path d="M24.1 43V21H30.88V43ZM27.33 35.27V29.93H38.74V35.27ZM27.33 26.78V21H39.9V26.78Z"/></g></g></defs></svg>
 
 <script>
 // Fencey (Slitherlink) engine: loop generation, solver, unique-puzzle generator.
@@ -650,7 +692,7 @@ function autoX() {
 }
 function render() {
   const { NE, NC, cE } = topo, E = game.edges, rv = !!game.revealed;
-  const ax = rv ? null : autoX();
+  const ax = rv || !prefs.autoX ? null : autoX();
   let wrong = 0, miss = 0;
   for (let e = 0; e < NE; e++) {
     const s = E[e], [ln, x] = lineEls[e], user = s === 1, ans = game.sol[e] === 1;
@@ -663,7 +705,7 @@ function render() {
     } else {
       ln.style.display = user ? '' : 'none';
       ln.classList.remove('wrong', 'miss');
-      const auto = s === 0 && ax[e] === 1;
+      const auto = s === 0 && !!ax && ax[e] === 1;
       x.style.display = s === 2 || auto ? '' : 'none';
       x.classList.toggle('auto', auto);
     }
@@ -674,7 +716,7 @@ function render() {
     let on = 0, x = 0; for (const e of cE[c]) { if (E[e] === 1) on++; else if (E[e] === 2 || ax2[e]) x++; }
     const k = game.clues[c];
     t.classList.toggle('bad', on > k || 4 - x < k);
-    t.classList.toggle('ok', on === k);
+    t.classList.toggle('ok', prefs.dim && on === k);
   }
   const meta = $('meta');
   if (rv) {
@@ -684,6 +726,7 @@ function render() {
   $('undo').disabled = !undoStack.length || game.done;
   $('redo').disabled = !redoStack.length || game.done;
   $('reveal').disabled = game.done;
+  $('time').style.visibility = prefs.time ? '' : 'hidden';
   $('win').classList.toggle('on', game.done && !rv);
   $('wtime').textContent = fmt(game.elapsed);
 }
@@ -745,27 +788,47 @@ $('mLine').addEventListener('click', () => setMode(1));
 $('mX').addEventListener('click', () => setMode(2));
 $('undo').addEventListener('click', () => { const g = undoStack.pop(); if (!g) return; for (let i = g.length - 1; i >= 0; i--) game.edges[g[i][0]] = g[i][1]; redoStack.push(g); render(); });
 $('redo').addEventListener('click', () => { const g = redoStack.pop(); if (!g) return; for (const [e, , v] of g) game.edges[e] = v; undoStack.push(g); checkWin(); render(); });
-const arms = {};
-function armed(btn, label, armLabel, fn) {
-  btn.addEventListener('click', () => {
-    if (!game) return;
-    const now = Date.now();
-    if (now - (arms[btn.id] || 0) < 3000) { arms[btn.id] = 0; btn.textContent = label; fn(); return; }
-    arms[btn.id] = now; btn.textContent = armLabel;
-    setTimeout(() => { if (arms[btn.id] === now) { arms[btn.id] = 0; btn.textContent = label; } }, 3000);
+// ----- menu, confirm dialog, settings -----
+const menu = $('menu'), moreBtn = $('moreBtn');
+const closeMenu = () => { menu.classList.remove('on'); moreBtn.setAttribute('aria-expanded', 'false'); };
+moreBtn.addEventListener('click', ev => { ev.stopPropagation(); const on = !menu.classList.contains('on'); menu.classList.toggle('on', on); moreBtn.setAttribute('aria-expanded', on); });
+document.addEventListener('pointerdown', ev => { if (!menu.contains(ev.target) && !moreBtn.contains(ev.target)) closeMenu(); });
+let askFn = null;
+function ask(title, text, ok, fn) { $('askT').textContent = title; $('askP').textContent = text; $('askOk').textContent = ok; askFn = fn; $('ask').classList.add('on'); $('askOk').focus(); }
+$('askNo').addEventListener('click', () => { $('ask').classList.remove('on'); askFn = null; });
+$('askOk').addEventListener('click', () => { $('ask').classList.remove('on'); const f = askFn; askFn = null; f && f(); });
+$('clear').addEventListener('click', () => {
+  closeMenu(); if (!game) return;
+  ask('모두 지울까요?', game.revealed ? '처음부터 다시 풀어요. 타이머도 0부터 시작해요.' : '그린 선과 ✕를 모두 지워요. 되돌리기로 되살릴 수 있어요.', '지우기', () => {
+    if (game.revealed) { restart(); return; }
+    const ch = []; game.edges.forEach((v, e) => { if (v) ch.push([e, v, 0]); game.edges[e] = 0; });
+    if (ch.length) { undoStack.push(ch); redoStack = []; }
+    render();
   });
-}
-armed($('clear'), '모두 지우기', '한 번 더 누르기', () => {
-  if (game.revealed) { restart(); return; }
-  const ch = []; game.edges.forEach((v, e) => { if (v) ch.push([e, v, 0]); game.edges[e] = 0; });
-  if (ch.length) { undoStack.push(ch); redoStack = []; }
-  render();
 });
-armed($('reveal'), '정답 보기', '한 번 더 누르기', () => {
-  if (game.done) return;
-  stopClock(); game.revealed = true; game.done = true; showTime();
-  render();
+$('reveal').addEventListener('click', () => {
+  closeMenu(); if (!game || game.done) return;
+  ask('정답을 볼까요?', '잘못 그은 선은 빨간색, 빠진 선은 연한 초록색으로 보여요. 이 판은 완성 기록이 남지 않아요.', '정답 보기', () => {
+    stopClock(); game.revealed = true; game.done = true; showTime(); render();
+  });
 });
+const prefs = { autoX: true, dim: true, time: true };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('fencey-prefs') || '{}')); } catch (e) {}
+$('pAuto').checked = prefs.autoX; $('pDim').checked = prefs.dim; $('pTime').checked = prefs.time;
+for (const [id, key] of [['pAuto', 'autoX'], ['pDim', 'dim'], ['pTime', 'time']])
+  $(id).addEventListener('change', () => { prefs[key] = $(id).checked; try { localStorage.setItem('fencey-prefs', JSON.stringify(prefs)); } catch (e) {} if (game) render(); });
+$('setBtn').addEventListener('click', () => { closeMenu(); $('prefs').classList.add('on'); });
+$('prefsOk').addEventListener('click', () => $('prefs').classList.remove('on'));
+for (const m of ['ask', 'prefs']) $(m).addEventListener('click', ev => { if (ev.target === $(m)) $(m).classList.remove('on'); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeMenu(); $('ask').classList.remove('on'); $('prefs').classList.remove('on'); } });
+
+// ----- block pinch / double-tap / ctrl zoom -----
+for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, ev => ev.preventDefault(), { passive: false });
+document.addEventListener('touchmove', ev => { if (ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', ev => ev.preventDefault(), { passive: false });
+addEventListener('wheel', ev => { if (ev.ctrlKey) ev.preventDefault(); }, { passive: false });
+addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ['+', '=', '-', '0'].includes(ev.key)) ev.preventDefault(); });
+
 function restart() {
   game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0;
   undoStack = []; redoStack = []; render(); startClock();
