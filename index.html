@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fencey 퍼즐 생성기</title>
+<meta name="claude:search" content="A Slitherlink-style loop puzzle game in Korean that generates a fresh random Fencey board with exactly one solution each time. Pick a grid size and difficulty, press start, then tap between dots to draw fence segments so every number matches its adjacent fences and all fences form one closed loop. Full-screen board with dark green fences, automatic X marks, timer, undo and an answer reveal that marks wrong and missing fences.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#121a16);--card:light-dark(#fcfbf7,#1b2621);--ink:light-dark(#1f2723,#e7eee9);--mute:light-dark(#7a817c,#8f9a94);--line:light-dark(#356f56,#6ccf9c);--miss:light-dark(#8fd4ab,#2f7a55);--dot:light-dark(#2a2f2c,#c9d3cd);--edge:light-dark(#dcd9d1,#2c3a33);--err:light-dark(#d9483b,#ff7a6b);--soft:light-dark(#e8efe9,#22332b);--xm:light-dark(#4f5652,#b9c4be)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+body.playing{overflow:hidden;height:100dvh;overscroll-behavior:none}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--line);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{max-width:640px;margin:0 auto;padding:16px 14px 40px}
+main.hide{display:none}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 2px 14px}
+h1{font-size:32px;line-height:1.05;font-weight:900;margin:0;letter-spacing:-.5px}
+h1 span{color:var(--line)}
+header p{margin:0;color:var(--mute);font-size:14px}
+.setup{background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.setup label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px;width:100%}
+.custom{grid-column:1/-1;display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.custom.on{display:grid}
+.big{grid-column:1/-1;height:52px;border:0;border-radius:14px;background:var(--line);color:light-dark(#fff,#0d1813);font-weight:700;font-size:17px;cursor:pointer}
+.big:disabled{opacity:.6;cursor:progress}
+.big.sub{background:var(--bg);color:var(--ink);border:1px solid var(--edge);display:none}
+.big.sub.on{display:block}
+.prog{grid-column:1/-1;height:6px;border-radius:3px;background:var(--soft);overflow:hidden;display:none}
+.prog.on{display:block}
+.prog i{display:block;height:100%;width:0;background:var(--line);transition:width .15s}
+</style>
+<main id="setupView">
+<header>
+  <h1>Fencey <span>생성기</span></h1>
+  <p>매번 새로운, 정답이 하나뿐인 퍼즐</p>
+</header>
+<section class="setup" aria-label="게임 설정">
+  <label>그리드 크기
+    <select id="size">
+      <option value="5x5">5 × 5</option>
+      <option value="6x6">6 × 6</option>
+      <option value="7x7" selected>7 × 7</option>
+      <option value="8x8">8 × 8</option>
+      <option value="10x10">10 × 10</option>
+      <option value="12x12">12 × 12</option>
+      <option value="15x15">15 × 15</option>
+      <option value="custom">직접 입력…</option>
+    </select>
+  </label>
+  <label>난이도
+    <select id="diff">
+      <option value="0">쉬움</option>
+      <option value="1" selected>보통</option>
+      <option value="2">어려움</option>
+    </select>
+  </label>
+  <div class="custom" id="custom">
+    <label>가로 칸 수 (4–15)<input type="number" id="cw" min="4" max="15" value="9" inputmode="numeric"></label>
+    <label>세로 칸 수 (4–15)<input type="number" id="ch" min="4" max="15" value="9" inputmode="numeric"></label>
+  </div>
+  <button class="big" id="start" type="button">게임 시작</button>
+  <button class="big sub" id="resume" type="button">이어서 하기</button>
+  <div class="prog" id="prog"><i id="progbar"></i></div>
+</section>
+</main>
+
+<style>
+.play{display:none;height:100dvh;max-width:720px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));flex-direction:column;gap:10px}
+.play.on{display:flex}
+.top{display:flex;align-items:center;gap:6px}
+.back{width:46px;height:46px;border-radius:50%;border:1px solid var(--edge);background:var(--card);cursor:pointer;font-size:24px;line-height:1;display:grid;place-items:center;padding-bottom:3px}
+.ttl{flex:1;text-align:center;line-height:1.1}
+.time{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.ttl small{display:block;font-size:13px;color:var(--mute)}
+.ttl small.rv b{font-weight:700}
+.ttl small .w{color:var(--err)}.ttl small .m{color:light-dark(#3f9a68,#5cc48d)}
+.tool{height:46px;min-width:46px;padding:0 12px;border:1px solid var(--edge);background:var(--card);border-radius:14px;cursor:pointer;font-weight:500}
+.tool:disabled{opacity:.45}
+.stage{flex:1;min-height:0;display:grid;place-items:center;position:relative}
+.board{background:var(--card);border-radius:22px;padding:8px;border:1px solid var(--edge)}
+svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+.num{font-size:.56px;text-anchor:middle;font-family:"Noto Sans KR",system-ui,sans-serif;fill:var(--ink);font-weight:500}
+.num.ok{fill:var(--mute);opacity:.55}
+.num.bad{fill:var(--err);font-weight:700;opacity:1}
+.dot{fill:var(--dot)}
+.ln{stroke:var(--line);stroke-width:.13;stroke-linecap:round}
+.ln.wrong{stroke:var(--err)}
+.ln.miss{stroke:var(--miss)}
+.x{stroke:var(--xm);stroke-width:.05;stroke-linecap:round;opacity:.85}
+.x.auto{opacity:.32}
+.foot{display:flex;gap:8px}
+.foot .tool{flex:1 1 0}
+.seg{display:flex;background:var(--card);border:1px solid var(--edge);border-radius:14px;padding:3px;flex:none}
+.seg button{min-width:46px;height:38px;border:0;background:none;border-radius:11px;cursor:pointer;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--line);color:light-dark(#fff,#0d1813)}
+.win{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);backdrop-filter:blur(2px)}
+.win.on{display:grid}
+.win>div{background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:22px 26px;text-align:center;box-shadow:0 10px 40px rgb(0 0 0/.15)}
+.win h2{margin:0;font-size:36px;font-weight:900;line-height:1.1}
+.win p{margin:6px 0 16px;color:var(--mute)}
+.win p b{color:var(--ink);font-size:26px;font-variant-numeric:tabular-nums}
+.win .row{display:flex;gap:8px}
+.win button{height:48px;padding:0 18px;border-radius:14px;border:1px solid var(--edge);background:var(--bg);cursor:pointer;font-weight:700}
+.win button.pri{background:var(--line);border-color:var(--line);color:light-dark(#fff,#0d1813)}
+</style>
+<section class="play" id="play" aria-label="퍼즐">
+  <div class="top">
+    <button class="back" id="back" type="button" aria-label="설정으로">‹</button>
+    <div class="ttl"><div class="time" id="time">0:00</div><small id="meta"></small></div>
+    <button class="tool" id="undo" type="button" aria-label="되돌리기">↶</button>
+    <button class="tool" id="redo" type="button" aria-label="다시 실행">↷</button>
+  </div>
+  <div class="stage" id="stage">
+    <div class="board"><svg id="svg" role="img" aria-label="Fencey 보드"></svg></div>
+    <div class="win" id="win"><div>
+      <h2>완성!</h2>
+      <p>기록 <b id="wtime">0:00</b></p>
+      <div class="row"><button type="button" id="again">다시 풀기</button><button type="button" class="pri" id="next">새 게임</button></div>
+    </div></div>
+  </div>
+  <div class="foot">
+    <div class="seg" role="group" aria-label="입력 모드">
+      <button type="button" id="mLine" aria-pressed="true">선</button>
+      <button type="button" id="mX" aria-pressed="false">✕</button>
+    </div>
+    <button class="tool" id="clear" type="button">모두 지우기</button>
+    <button class="tool" id="reveal" type="button">정답 보기</button>
+  </div>
+</section>
+
+<script>
+// Fencey (Slitherlink) engine: loop generation, solver, unique-puzzle generator.
+// Grid: H rows x W cols of cells. Vertices (H+1)x(W+1).
+// Edges: horizontal h(r,c) r=0..H, c=0..W-1 -> index r*W+c
+//        vertical   v(r,c) r=0..H-1, c=0..W -> index NH + r*(W+1)+c
+function makeTopo(H, W) {
+  const NH = (H + 1) * W, NV = H * (W + 1), NE = NH + NV, NVX = (H + 1) * (W + 1), NC = H * W;
+  const hI = (r, c) => r * W + c, vI = (r, c) => NH + r * (W + 1) + c, vx = (r, c) => r * (W + 1) + c;
+  const eV = new Int32Array(NE * 2), eC = new Int32Array(NE * 2).fill(-1);
+  const vE = [], cE = [];
+  for (let i = 0; i < NVX; i++) vE.push([]);
+  for (let r = 0; r <= H; r++) for (let c = 0; c < W; c++) {
+    const e = hI(r, c); eV[2 * e] = vx(r, c); eV[2 * e + 1] = vx(r, c + 1);
+    if (r > 0) eC[2 * e] = (r - 1) * W + c; if (r < H) eC[2 * e + 1] = r * W + c;
+  }
+  for (let r = 0; r < H; r++) for (let c = 0; c <= W; c++) {
+    const e = vI(r, c); eV[2 * e] = vx(r, c); eV[2 * e + 1] = vx(r + 1, c);
+    if (c > 0) eC[2 * e] = r * W + c - 1; if (c < W) eC[2 * e + 1] = r * W + c;
+  }
+  for (let e = 0; e < NE; e++) { vE[eV[2 * e]].push(e); vE[eV[2 * e + 1]].push(e); }
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) cE.push([hI(r, c), hI(r + 1, c), vI(r, c), vI(r, c + 1)]);
+  return { H, W, NH, NV, NE, NVX, NC, hI, vI, vx, eV, eC, vE, cE };
+}
+
+function rng(seed) { // mulberry32
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// ---------- random loop: grow a hole-free, pinch-free region ----------
+function genRegion(H, W, rand) {
+  const inside = new Uint8Array(H * W);
+  const at = (r, c) => (r < 0 || c < 0 || r >= H || c >= W) ? 0 : inside[r * W + c];
+  const pinchFree = (r, c) => { // check the 4 vertices around cell (r,c)
+    for (const [vr, vc] of [[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]]) {
+      const a = at(vr - 1, vc - 1), b = at(vr - 1, vc), d = at(vr, vc - 1), e = at(vr, vc);
+      if (a === e && b === d && a !== b) return false;
+    }
+    return true;
+  };
+  const outsideConnected = () => { // all outside cells reach the border
+    const seen = new Uint8Array(H * W), st = [];
+    let cnt = 0, total = 0;
+    for (let i = 0; i < H * W; i++) if (!inside[i]) total++;
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++)
+      if ((r === 0 || c === 0 || r === H - 1 || c === W - 1) && !inside[r * W + c] && !seen[r * W + c]) { seen[r * W + c] = 1; st.push(r * W + c); }
+    while (st.length) {
+      const i = st.pop(); cnt++; const r = (i / W) | 0, c = i % W;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nc < 0 || nr >= H || nc >= W) continue;
+        const j = nr * W + nc; if (!inside[j] && !seen[j]) { seen[j] = 1; st.push(j); }
+      }
+    }
+    return cnt === total;
+  };
+  const insideConnected = () => {
+    let start = -1, total = 0;
+    for (let i = 0; i < H * W; i++) if (inside[i]) { total++; start = i; }
+    if (total === 0) return false;
+    const seen = new Uint8Array(H * W), st = [start]; seen[start] = 1; let cnt = 0;
+    while (st.length) {
+      const i = st.pop(); cnt++; const r = (i / W) | 0, c = i % W;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nc < 0 || nr >= H || nc >= W) continue;
+        const j = nr * W + nc; if (inside[j] && !seen[j]) { seen[j] = 1; st.push(j); }
+      }
+    }
+    return cnt === total;
+  };
+  inside[((rand() * H) | 0) * W + ((rand() * W) | 0)] = 1;
+  const target = Math.floor(H * W * (0.5 + rand() * 0.15));
+  let count = 1;
+  const tries = H * W * 60;
+  for (let t = 0; t < tries && count < target; t++) {
+    const i = (rand() * H * W) | 0; if (inside[i]) continue;
+    const r = (i / W) | 0, c = i % W;
+    if (!(at(r - 1, c) || at(r + 1, c) || at(r, c - 1) || at(r, c + 1))) continue;
+    inside[i] = 1;
+    if (pinchFree(r, c) && outsideConnected()) count++; else inside[i] = 0;
+  }
+  // wiggle: random add/remove moves keep shape irregular
+  for (let t = 0; t < H * W * 20; t++) {
+    const i = (rand() * H * W) | 0, r = (i / W) | 0, c = i % W;
+    const was = inside[i];
+    if (!was && !(at(r - 1, c) || at(r + 1, c) || at(r, c - 1) || at(r, c + 1))) continue;
+    if (was && count <= target * 0.85) continue;
+    if (!was && count >= target * 1.1) continue;
+    inside[i] = was ? 0 : 1;
+    if (pinchFree(r, c) && outsideConnected() && insideConnected()) count += was ? -1 : 1; else inside[i] = was;
+  }
+  return inside;
+}
+
+function regionToEdges(T, inside) {
+  const sol = new Uint8Array(T.NE);
+  for (let e = 0; e < T.NE; e++) {
+    const a = T.eC[2 * e], b = T.eC[2 * e + 1];
+    const ia = a < 0 ? 0 : inside[a], ib = b < 0 ? 0 : inside[b];
+    sol[e] = ia !== ib ? 1 : 0;
+  }
+  return sol;
+}
+
+// ---------- solver: counts solutions up to `limit`, with node budget ----------
+// Edge rules + loop tracking + inside/outside colouring (union-find with parity).
+// clues: Int8Array length NC, -1 = no clue. Returns {count, aborted, solution, nodes}
+function solve(T, clues, limit = 2, maxNodes = 200000, avoid = null, logic = -1) {
+  // logic >= 0: no search; deduce only (0 = rules, 1 = rules + one-step lookahead). Returns {solved}
+  // avoid: a known solution; if given, only solutions different from it are counted
+  const { NE, NVX, NC, eV, vE, cE } = T;
+  const OUT = NC; // virtual outside cell
+  const eC = T.eCx || (T.eCx = Int32Array.from(T.eC, x => x < 0 ? NC : x));
+  // neighbour cell of c across each of its 4 edges
+  const cN = T.cN || (T.cN = cE.map((es, c) => es.map(e => eC[2 * e] === c ? eC[2 * e + 1] : eC[2 * e])));
+  const st = new Int8Array(NE).fill(-1);
+  const vOn = new Int8Array(NVX), vUn = new Int8Array(NVX), cOn = new Int8Array(NC), cUn = new Int8Array(NC);
+  for (let v = 0; v < NVX; v++) vUn[v] = vE[v].length;
+  for (let c = 0; c < NC; c++) cUn[c] = 4;
+  const partner = new Int32Array(NVX).fill(-1), segLen = new Int32Array(NVX);
+  const par = new Int32Array(NC + 1), rnk = new Int8Array(NC + 1), pty = new Int8Array(NC + 1);
+  for (let i = 0; i <= NC; i++) par[i] = i;
+  let fRoot = 0, fPar = 0;
+  const find = x => { let p = 0; while (par[x] !== x) { p ^= pty[x]; x = par[x]; } fRoot = x; fPar = p; return x; };
+  let totalOn = 0, closed = 0;
+  const trail = new Int32Array((NE + NC + 8) * 7 * 2); let tp = 0;
+  const qV = [], qC = [];
+  const inQV = new Uint8Array(NVX), inQC = new Uint8Array(NC);
+  const pushV = v => { if (!inQV[v]) { inQV[v] = 1; qV.push(v); } };
+  const pushC = c => { if (c < NC && clues[c] >= 0 && !inQC[c]) { inQC[c] = 1; qC.push(c); } };
+
+  function union(a, b, p) { // colour(a) xor colour(b) = p
+    find(a); const ra = fRoot, pa = fPar; find(b); const rb = fRoot, pb = fPar;
+    if (ra === rb) return (pa ^ pb) === p;
+    let x = ra, y = rb; if (rnk[x] < rnk[y]) { x = rb; y = ra; }
+    const inc = rnk[x] === rnk[y] ? 1 : 0;
+    par[y] = x; pty[y] = pa ^ pb ^ p; rnk[x] += inc;
+    trail[tp] = -1; trail[tp + 1] = y; trail[tp + 2] = x; trail[tp + 3] = inc; tp += 7;
+    return true;
+  }
+  function assign(e, val) {
+    if (st[e] !== -1) return st[e] === val;
+    const a = eV[2 * e], b = eV[2 * e + 1];
+    let ok = true;
+    trail[tp] = e;
+    if (val === 1) {
+      if (closed) ok = false;
+      const da = vOn[a], db = vOn[b];
+      const endA = da === 0 ? a : partner[a], endB = db === 0 ? b : partner[b];
+      const lA = da === 0 ? 0 : segLen[a], lB = db === 0 ? 0 : segLen[b];
+      trail[tp + 1] = endA; trail[tp + 2] = partner[endA]; trail[tp + 3] = segLen[endA];
+      trail[tp + 4] = endB; trail[tp + 5] = partner[endB]; trail[tp + 6] = segLen[endB];
+      totalOn++;
+      if (endA === b) { if (lA + 1 !== totalOn) ok = false; else closed = 1; }
+      else { partner[endA] = endB; partner[endB] = endA; segLen[endA] = segLen[endB] = lA + lB + 1; }
+    }
+    tp += 7;
+    st[e] = val;
+    vUn[a]--; vUn[b]--; if (val) { vOn[a]++; vOn[b]++; }
+    const c1 = eC[2 * e], c2 = eC[2 * e + 1];
+    if (c1 < NC) { cUn[c1]--; if (val) cOn[c1]++; }
+    if (c2 < NC) { cUn[c2]--; if (val) cOn[c2]++; }
+    pushV(a); pushV(b); pushC(c1); pushC(c2);
+    if (ok && !union(c1, c2, val)) ok = false;
+    return ok;
+  }
+  function undoTo(mark) {
+    while (tp > mark) {
+      tp -= 7;
+      const e = trail[tp];
+      if (e === -1) { const y = trail[tp + 1], x = trail[tp + 2]; par[y] = y; pty[y] = 0; rnk[x] -= trail[tp + 3]; continue; }
+      const val = st[e], a = eV[2 * e], b = eV[2 * e + 1];
+      if (val === 1) {
+        const endA = trail[tp + 1], endB = trail[tp + 4];
+        partner[endB] = trail[tp + 5]; segLen[endB] = trail[tp + 6];
+        partner[endA] = trail[tp + 2]; segLen[endA] = trail[tp + 3];
+        totalOn--;
+        if (closed && endA === b) closed = 0;
+      }
+      st[e] = -1; vUn[a]++; vUn[b]++; if (val) { vOn[a]--; vOn[b]--; }
+      const c1 = eC[2 * e], c2 = eC[2 * e + 1];
+      if (c1 < NC) { cUn[c1]++; if (val) cOn[c1]--; }
+      if (c2 < NC) { cUn[c2]++; if (val) cOn[c2]--; }
+    }
+  }
+  function clearQ() { for (const v of qV) inQV[v] = 0; for (const c of qC) inQC[c] = 0; qV.length = 0; qC.length = 0; }
+  function local() {
+    while (qV.length || qC.length) {
+      if (closed) { for (let e = 0; e < NE; e++) if (st[e] === -1 && !assign(e, 0)) return false; }
+      while (qV.length) {
+        const v = qV.pop(); inQV[v] = 0;
+        const on = vOn[v], un = vUn[v];
+        if (on > 2) return false;
+        if (un === 0) { if (on === 1) return false; continue; }
+        if (on === 2) { for (const e of vE[v]) if (st[e] === -1 && !assign(e, 0)) return false; }
+        else if (on === 1) {
+          if (un === 1) { for (const e of vE[v]) if (st[e] === -1 && !assign(e, 1)) return false; }
+          else {
+            const p = partner[v];
+            for (const e of vE[v]) if (st[e] === -1) {
+              const o = eV[2 * e] === v ? eV[2 * e + 1] : eV[2 * e];
+              if (o === p && segLen[v] < totalOn && !assign(e, 0)) return false;
+            }
+          }
+        } else if (un === 1) { for (const e of vE[v]) if (st[e] === -1 && !assign(e, 0)) return false; }
+      }
+      while (qC.length && !qV.length) {
+        const c = qC.pop(); inQC[c] = 0;
+        const k = clues[c], on = cOn[c], un = cUn[c];
+        if (on > k || on + un < k) return false;
+        if (un === 0) continue;
+        if (on === k) { for (const e of cE[c]) if (st[e] === -1 && !assign(e, 0)) return false; }
+        else if (on + un === k) { for (const e of cE[c]) if (st[e] === -1 && !assign(e, 1)) return false; }
+      }
+    }
+    return true;
+  }
+  const rt = new Int32Array(4), rp = new Int8Array(4);
+  function propagate() {
+    for (;;) {
+      if (!local()) return false;
+      if (closed) return true;
+      let changed = false;
+      // colour deductions on unknown edges
+      for (let e = 0; e < NE; e++) if (st[e] === -1) {
+        find(eC[2 * e]); const r1 = fRoot, p1 = fPar; find(eC[2 * e + 1]);
+        if (r1 === fRoot) { if (!assign(e, p1 ^ fPar)) return false; changed = true; }
+      }
+      if (changed) continue;
+      // clue + colour pair rules
+      for (let c = 0; c < NC; c++) {
+        const k = clues[c]; if (k < 0 || cUn[c] === 0) continue;
+        find(c); const rc = fRoot, pc = fPar;
+        const nb = cN[c];
+        for (let i = 0; i < 4; i++) { find(nb[i]); rt[i] = fRoot; rp[i] = fPar; }
+        // neighbours in the same class as c are "off", opposite class are "on" (handled above);
+        // pair rules among unknown-relation neighbours
+        for (let i = 0; i < 4 && !changed; i++) for (let j = i + 1; j < 4 && !changed; j++) {
+          if (rt[i] !== rt[j] || rt[i] === rc) continue;
+          const same = rp[i] === rp[j];
+          if (k === 1 && same) { if (!union(c, nb[i], 0)) return false; changed = true; }
+          else if (k === 3 && same) { if (!union(c, nb[i], 1)) return false; changed = true; }
+          else if (k === 2) {
+            let o0 = -1, o1 = -1;
+            for (let x = 0; x < 4; x++) if (x !== i && x !== j) { if (o0 < 0) o0 = x; else o1 = x; }
+            if (rt[o0] !== rt[o1]) { if (!union(nb[o0], nb[o1], same ? 0 : 1)) return false; changed = true; }
+          }
+        }
+        if (changed) break;
+      }
+      if (!changed) return true;
+    }
+  }
+  function pick() {
+    let best = -1, bestU = 99;
+    for (let v = 0; v < NVX; v++) if (vOn[v] === 1 && vUn[v] < bestU) { bestU = vUn[v]; best = v; if (bestU === 2) break; }
+    if (best >= 0) for (const e of vE[best]) if (st[e] === -1) return e;
+    let bc = -1, bs = -1;
+    for (let c = 0; c < NC; c++) if (clues[c] >= 0 && cUn[c] > 0) {
+      const s = clues[c] === 3 ? 3 : clues[c] === 1 ? 2 : clues[c] === 2 ? 1 : 0;
+      if (s > bs) { bs = s; bc = c; }
+    }
+    if (bc >= 0) for (const e of cE[bc]) if (st[e] === -1) return e;
+    for (let e = 0; e < NE; e++) if (st[e] === -1) return e;
+    return -1;
+  }
+  let count = 0, nodes = 0, aborted = false, solution = null;
+  const full = () => { for (let i = 0; i < NE; i++) if (st[i] === -1) return false; return true; };
+  const found = () => {
+    if (avoid) { let same = true; for (let i = 0; i < NE; i++) if (st[i] !== avoid[i]) { same = false; break; } if (same) return; }
+    count++; if (!solution) solution = Uint8Array.from(st);
+  };
+  function dfs() {
+    if (aborted || count >= limit) return;
+    if (++nodes > maxNodes) { aborted = true; return; }
+    const e = pick();
+    if (e < 0) { if (closed && totalOn > 0) found(); return; }
+    const first = avoid ? 1 - avoid[e] : 1;
+    for (let k = 0; k < 2; k++) {
+      const val = k === 0 ? first : 1 - first;
+      const mark = tp;
+      if (assign(e, val) && propagate()) {
+        if (closed) { if (full()) found(); else dfs(); } else dfs();
+      }
+      clearQ(); undoTo(mark);
+      if (aborted || count >= limit) return;
+    }
+  }
+  for (let v = 0; v < NVX; v++) pushV(v);
+  for (let c = 0; c < NC; c++) pushC(c);
+  if (logic >= 0) {
+    let ok = propagate();
+    if (ok && logic >= 1) {
+      // one-step lookahead over candidate edges, repeated until nothing changes
+      let changed = true;
+      while (ok && changed && !closed) {
+        changed = false;
+        for (let e = 0; e < NE && ok; e++) {
+          if (st[e] !== -1) continue;
+          for (let val = 1; val >= 0; val--) {
+            const mark = tp;
+            const good = assign(e, val) && propagate();
+            clearQ(); undoTo(mark);
+            if (!good) { ok = assign(e, 1 - val) && propagate(); changed = true; break; }
+          }
+          if (closed) break;
+        }
+      }
+    }
+    clearQ();
+    return { solved: ok && closed === 1 && full(), state: Uint8Array.from(st, x => x === 1 ? 1 : 0) };
+  }
+  if (propagate()) {
+    if (closed && full()) found(); else dfs();
+  }
+  clearQ();
+  return { count, aborted, solution, nodes };
+}
+
+// ---------- puzzle generator ----------
+// difficulty: 0 easy (keep ~extra clues), 1 normal, 2 hard (minimal)
+function* generateSteps(H, W, seed, difficulty = 1) {
+  const rand = rng(seed);
+  const T = makeTopo(H, W);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const region = genRegion(H, W, rand);
+    const sol = regionToEdges(T, region);
+    const full = new Int8Array(T.NC);
+    for (let c = 0; c < T.NC; c++) full[c] = T.cE[c].reduce((s, e) => s + sol[e], 0);
+    const clues = Int8Array.from(full);
+    const level = difficulty >= 2 ? 1 : 0;
+    if (!solve(T, clues, 0, 0, null, level).solved) continue;
+    const order = [...Array(T.NC).keys()];
+    for (let i = order.length - 1; i > 0; i--) { const j = (rand() * (i + 1)) | 0; [order[i], order[j]] = [order[j], order[i]]; }
+    const keepRatio = difficulty === 0 ? 0.6 : 0;
+    const minKeep = Math.floor(T.NC * keepRatio);
+        let kept = T.NC, done = 0;
+    for (const c of order) {
+      done++;
+      if (kept <= minKeep) break;
+      const old = clues[c]; clues[c] = -1;
+      const r = solve(T, clues, 0, 0, null, level);
+      if (r.solved) kept--; else clues[c] = old;
+      yield { progress: done / T.NC };
+    }
+    const fin = solve(T, clues, 0, 0, null, level);
+    if (!fin.solved || fin.state.some((x, i) => x !== sol[i])) continue; // safety net
+    return { H, W, clues, solution: sol, T };
+  }
+  throw new Error('generation failed');
+}
+function generate(H, W, seed, difficulty) {
+  const it = generateSteps(H, W, seed, difficulty);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
+}
+if (typeof module !== 'undefined') module.exports = { makeTopo, solve, generate, genRegion, regionToEdges, rng };
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const SVGNS = 'http://www.w3.org/2000/svg';
+let game = null;          // {H,W,clues[],sol[],edges[],elapsed,done,revealed,diff,seed}
+let mode = 1;             // 1 line, 2 X
+let undoStack = [], redoStack = [], tick = null, t0 = 0;
+let topo = null, view = 'setup';
+const NAMES = ['쉬움', '보통', '어려움'];
+
+const fmt = s => { s = Math.floor(s); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
+const elapsed = () => game ? game.elapsed + (game.done || !t0 ? 0 : (performance.now() - t0) / 1000) : 0;
+function startClock() { stopClock(); t0 = performance.now(); tick = setInterval(showTime, 500); showTime(); }
+function stopClock() { if (game && t0) game.elapsed = elapsed(); t0 = 0; clearInterval(tick); }
+function showTime() { $('time').textContent = fmt(elapsed()); }
+
+function show(v) {
+  view = v;
+  $('setupView').classList.toggle('hide', v !== 'setup');
+  $('play').classList.toggle('on', v === 'play');
+  document.body.classList.toggle('playing', v === 'play');
+  $('resume').classList.toggle('on', v === 'setup' && !!game);
+  if (v === 'play') { fit(); if (!game.done) startClock(); else showTime(); }
+  else stopClock();
+}
+
+// ----- setup -----
+$('size').addEventListener('change', () => $('custom').classList.toggle('on', $('size').value === 'custom'));
+function readSize() {
+  if ($('size').value !== 'custom') return $('size').value.split('x').map(Number);
+  const cl = v => Math.max(4, Math.min(15, Math.round(+v || 9)));
+  const w = cl($('cw').value), h = cl($('ch').value); $('cw').value = w; $('ch').value = h;
+  return [h, w];
+}
+let generating = false;
+function newGame() {
+  if (generating) return;
+  generating = true;
+  show('setup');
+  const [H, W] = readSize(), diff = +$('diff').value;
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  $('start').disabled = true; $('start').textContent = '퍼즐 만드는 중…';
+  $('resume').classList.remove('on');
+  $('prog').classList.add('on'); $('progbar').style.width = '0%';
+  const it = generateSteps(H, W, seed, diff);
+  const step = () => {
+    const until = performance.now() + 30;
+    let r;
+    try { do { r = it.next(); } while (!r.done && performance.now() < until); }
+    catch (err) { finish(null); return; }
+    if (!r.done) { $('progbar').style.width = Math.round(r.value.progress * 100) + '%'; setTimeout(step, 0); return; }
+    finish(r.value, seed, diff);
+  };
+  setTimeout(step, 20);
+}
+function finish(p, seed, diff) {
+  generating = false;
+  $('start').disabled = false; $('start').textContent = '게임 시작';
+  $('prog').classList.remove('on');
+  if (!p) { $('start').textContent = '다시 시도해 주세요'; return; }
+  game = { H: p.H, W: p.W, clues: Array.from(p.clues), sol: Array.from(p.solution), edges: new Array(p.T.NE).fill(0), elapsed: 0, done: false, revealed: false, diff, seed };
+  undoStack = []; redoStack = [];
+  load(); show('play');
+}
+$('start').addEventListener('click', newGame);
+$('resume').addEventListener('click', () => game && show('play'));
+$('back').addEventListener('click', () => show('setup'));
+
+// ----- board -----
+const PAD = 0.5;
+let lineEls = [], numEls = [];
+function load() {
+  topo = makeTopo(game.H, game.W);
+  build(); render();
+}
+// put the digits' ink in the middle of the cell: measure real glyph height and set the baseline from it
+const FS = 0.56;
+let numShift = 0.2;
+function measureShift() {
+  try {
+    const cx = document.createElement('canvas').getContext('2d');
+    cx.font = '500 200px "Noto Sans KR", system-ui, sans-serif';
+    const m = cx.measureText('0123');
+    if (m.actualBoundingBoxAscent > 0) numShift = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 / 200 * FS;
+  } catch (e) {}
+}
+function placeNums() {
+  measureShift();
+  if (!topo) return;
+  numEls.forEach((t, c) => t && t.setAttribute('y', Math.floor(c / topo.W) + .5 + numShift));
+}
+measureShift();
+document.fonts?.ready?.then(placeNums);
+document.fonts?.addEventListener?.('loadingdone', placeNums);
+function el(tag, attrs, parent) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; }
+function edgeEnds(e) {
+  const { W, NH } = topo;
+  if (e < NH) { const r = Math.floor(e / W), c = e % W; return [c, r, c + 1, r]; }
+  const i = e - NH, r = Math.floor(i / (W + 1)), c = i % (W + 1); return [c, r, c, r + 1];
+}
+function build() {
+  const svg = $('svg'), { H, W, NE, NC } = topo;
+  svg.innerHTML = '';
+  svg.setAttribute('viewBox', `${-PAD} ${-PAD} ${W + 2 * PAD} ${H + 2 * PAD}`);
+  const gN = el('g', {}, svg), gX = el('g', {}, svg), gL = el('g', {}, svg), gD = el('g', {}, svg);
+  numEls = [];
+  for (let c = 0; c < NC; c++) {
+    const k = game.clues[c];
+    if (k < 0) { numEls.push(null); continue; }
+    const t = el('text', { class: 'num', x: (c % W) + .5, y: Math.floor(c / W) + .5 + numShift }, gN);
+    t.textContent = k; numEls.push(t);
+  }
+  lineEls = [];
+  for (let e = 0; e < NE; e++) {
+    const [x1, y1, x2, y2] = edgeEnds(e);
+    const ln = el('line', { class: 'ln', x1, y1, x2, y2 }, gL);
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, s = .1;
+    const x = el('path', { class: 'x', d: `M${mx - s} ${my - s}L${mx + s} ${my + s}M${mx + s} ${my - s}L${mx - s} ${my + s}` }, gX);
+    lineEls.push([ln, x]);
+  }
+  for (let r = 0; r <= H; r++) for (let c = 0; c <= W; c++) el('circle', { class: 'dot', cx: c, cy: r, r: .065 }, gD);
+  fit();
+}
+function fit() {
+  if (!topo || view !== 'play') return;
+  const st = $('stage'), svg = $('svg');
+  const aw = st.clientWidth - 18, ah = st.clientHeight - 18;
+  const vw = topo.W + 2 * PAD, vh = topo.H + 2 * PAD;
+  const k = Math.max(4, Math.min(aw / vw, ah / vh));
+  svg.style.width = (vw * k) + 'px'; svg.style.height = (vh * k) + 'px';
+}
+const ro = new ResizeObserver(fit); ro.observe($('stage'));
+
+// edges left empty next to a satisfied number or a vertex that already has two lines
+function autoX() {
+  const { NE, NC, NVX, cE, vE } = topo, a = new Uint8Array(NE), E = game.edges;
+  for (let c = 0; c < NC; c++) {
+    const k = game.clues[c]; if (k < 0) continue;
+    let on = 0; for (const e of cE[c]) if (E[e] === 1) on++;
+    if (on === k) for (const e of cE[c]) if (E[e] === 0) a[e] = 1;
+  }
+  for (let v = 0; v < NVX; v++) {
+    let on = 0; for (const e of vE[v]) if (E[e] === 1) on++;
+    if (on >= 2) for (const e of vE[v]) if (E[e] === 0) a[e] = 1;
+  }
+  return a;
+}
+function render() {
+  const { NE, NC, cE } = topo, E = game.edges, rv = !!game.revealed;
+  const ax = rv ? null : autoX();
+  let wrong = 0, miss = 0;
+  for (let e = 0; e < NE; e++) {
+    const s = E[e], [ln, x] = lineEls[e], user = s === 1, ans = game.sol[e] === 1;
+    if (rv) {
+      ln.style.display = user || ans ? '' : 'none';
+      ln.classList.toggle('wrong', user && !ans);
+      ln.classList.toggle('miss', !user && ans);
+      if (user && !ans) wrong++; if (!user && ans) miss++;
+      x.style.display = 'none';
+    } else {
+      ln.style.display = user ? '' : 'none';
+      ln.classList.remove('wrong', 'miss');
+      const auto = s === 0 && ax[e] === 1;
+      x.style.display = s === 2 || auto ? '' : 'none';
+      x.classList.toggle('auto', auto);
+    }
+  }
+  const ax2 = ax || new Uint8Array(NE);
+  for (let c = 0; c < NC; c++) {
+    const t = numEls[c]; if (!t) continue;
+    let on = 0, x = 0; for (const e of cE[c]) { if (E[e] === 1) on++; else if (E[e] === 2 || ax2[e]) x++; }
+    const k = game.clues[c];
+    t.classList.toggle('bad', on > k || 4 - x < k);
+    t.classList.toggle('ok', on === k);
+  }
+  const meta = $('meta');
+  if (rv) {
+    meta.className = 'rv';
+    meta.innerHTML = wrong || miss ? `<b class="w">잘못 그은 선 ${wrong}</b> · <b class="m">빠진 선 ${miss}</b>` : '정답 공개';
+  } else { meta.className = ''; meta.textContent = `${game.W}×${game.H} · ${NAMES[game.diff] ?? ''}`; }
+  $('undo').disabled = !undoStack.length || game.done;
+  $('redo').disabled = !redoStack.length || game.done;
+  $('reveal').disabled = game.done;
+  $('win').classList.toggle('on', game.done && !rv);
+  $('wtime').textContent = fmt(game.elapsed);
+}
+function checkWin() {
+  if (game.done) return;
+  for (let e = 0; e < topo.NE; e++) if ((game.edges[e] === 1) !== (game.sol[e] === 1)) return;
+  stopClock(); game.done = true; showTime();
+}
+
+// ----- input -----
+function toGrid(ev) {
+  const svg = $('svg'), pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y];
+}
+function nearest(x, y) {
+  const { H, W, hI, vI } = topo; let best = -1, bd = 9;
+  const r = Math.round(y), c = Math.floor(x);
+  if (r >= 0 && r <= H && c >= 0 && c < W) { const d = Math.abs(y - r); if (d < bd) { bd = d; best = hI(r, c); } }
+  const c2 = Math.round(x), r2 = Math.floor(y);
+  if (c2 >= 0 && c2 <= W && r2 >= 0 && r2 < H) { const d = Math.abs(x - c2); if (d < bd) { bd = d; best = vI(r2, c2); } }
+  return [best, bd];
+}
+let drag = null;
+function setEdge(e, v) {
+  const old = game.edges[e]; if (old === v) return;
+  game.edges[e] = v; drag.changes.push([e, old, v]);
+}
+const svgEl = $('svg');
+svgEl.addEventListener('contextmenu', ev => ev.preventDefault());
+svgEl.addEventListener('pointerdown', ev => {
+  if (!game || game.done || game.revealed) return;
+  const [x, y] = toGrid(ev), [e, d] = nearest(x, y);
+  if (e < 0 || d > .5) return;
+  ev.preventDefault();
+  svgEl.setPointerCapture(ev.pointerId);
+  const m = ev.button === 2 ? 2 : mode, cur = game.edges[e];
+  drag = { target: cur === m ? 0 : m, kind: cur === m ? m : 0, seen: new Set([e]), changes: [], id: ev.pointerId };
+  setEdge(e, drag.target); render();
+});
+svgEl.addEventListener('pointermove', ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const [x, y] = toGrid(ev), [e, d] = nearest(x, y);
+  if (e < 0 || d > .28 || drag.seen.has(e)) return;
+  drag.seen.add(e);
+  // drawing fills only empty edges; erasing removes only the kind erased at the start
+  if (game.edges[e] !== drag.kind) return;
+  setEdge(e, drag.target); render();
+});
+const endDrag = ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  if (drag.changes.length) { undoStack.push(drag.changes); redoStack = []; }
+  drag = null; checkWin(); render();
+};
+svgEl.addEventListener('pointerup', endDrag);
+svgEl.addEventListener('pointercancel', endDrag);
+
+function setMode(m) { mode = m; $('mLine').setAttribute('aria-pressed', m === 1); $('mX').setAttribute('aria-pressed', m === 2); }
+$('mLine').addEventListener('click', () => setMode(1));
+$('mX').addEventListener('click', () => setMode(2));
+$('undo').addEventListener('click', () => { const g = undoStack.pop(); if (!g) return; for (let i = g.length - 1; i >= 0; i--) game.edges[g[i][0]] = g[i][1]; redoStack.push(g); render(); });
+$('redo').addEventListener('click', () => { const g = redoStack.pop(); if (!g) return; for (const [e, , v] of g) game.edges[e] = v; undoStack.push(g); checkWin(); render(); });
+const arms = {};
+function armed(btn, label, armLabel, fn) {
+  btn.addEventListener('click', () => {
+    if (!game) return;
+    const now = Date.now();
+    if (now - (arms[btn.id] || 0) < 3000) { arms[btn.id] = 0; btn.textContent = label; fn(); return; }
+    arms[btn.id] = now; btn.textContent = armLabel;
+    setTimeout(() => { if (arms[btn.id] === now) { arms[btn.id] = 0; btn.textContent = label; } }, 3000);
+  });
+}
+armed($('clear'), '모두 지우기', '한 번 더 누르기', () => {
+  if (game.revealed) { restart(); return; }
+  const ch = []; game.edges.forEach((v, e) => { if (v) ch.push([e, v, 0]); game.edges[e] = 0; });
+  if (ch.length) { undoStack.push(ch); redoStack = []; }
+  render();
+});
+armed($('reveal'), '정답 보기', '한 번 더 누르기', () => {
+  if (game.done) return;
+  stopClock(); game.revealed = true; game.done = true; showTime();
+  render();
+});
+function restart() {
+  game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0;
+  undoStack = []; redoStack = []; render(); startClock();
+}
+$('again').addEventListener('click', restart);
+$('next').addEventListener('click', () => { $('win').classList.remove('on'); newGame(); });
+
+// ----- keep state across page reloads -----
+const snap = () => ({ game: game ? { ...game, elapsed: elapsed() } : null, view, size: $('size').value, diff: $('diff').value, cw: $('cw').value, ch: $('ch').value });
+window.claude?.hot?.snapshot?.(snap);
+function boot(d) {
+  if (d?.size) { $('size').value = d.size; $('custom').classList.toggle('on', d.size === 'custom'); }
+  if (d?.diff) $('diff').value = d.diff;
+  if (d?.cw) $('cw').value = d.cw; if (d?.ch) $('ch').value = d.ch;
+  if (d?.game?.clues) { game = d.game; load(); show(d.view === 'setup' ? 'setup' : 'play'); }
+  else show('setup');
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
