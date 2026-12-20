@@ -1150,7 +1150,22 @@ $('next').addEventListener('click', () => { if (!winReady()) return; $('win').cl
 // ----- keep state across page reloads -----
 const snap = () => ({ game: game ? { ...game, elapsed: elapsed() } : null, view, size: $('size').value, diff: $('diff').value, cw: $('cw').value, ch: $('ch').value });
 window.claude?.hot?.snapshot?.(snap);
+// remember the chosen size and difficulty on this device
+const SETUP_KEY = 'fencey-setup';
+function saveSetup() {
+  try { localStorage.setItem(SETUP_KEY, JSON.stringify({ size: $('size').value, diff: $('diff').value, cw: $('cw').value, ch: $('ch').value })); } catch (e) {}
+}
+for (const id of ['size', 'diff', 'cw', 'ch']) $(id).addEventListener('change', saveSetup);
 function boot(d) {
+  try {
+    const sv = JSON.parse(localStorage.getItem(SETUP_KEY) || 'null');
+    if (sv) {
+      if ([...$('size').options].some(o => o.value === sv.size)) $('size').value = sv.size;
+      if ([...$('diff').options].some(o => o.value === sv.diff)) $('diff').value = sv.diff;
+      if (sv.cw) $('cw').value = sv.cw; if (sv.ch) $('ch').value = sv.ch;
+      $('custom').classList.toggle('on', $('size').value === 'custom');
+    }
+  } catch (e) {}
   if (d?.size) { $('size').value = d.size; $('custom').classList.toggle('on', d.size === 'custom'); }
   if (d?.diff) $('diff').value = d.diff;
   if (d?.cw) $('cw').value = d.cw; if (d?.ch) $('ch').value = d.ch;
