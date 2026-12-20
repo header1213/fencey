@@ -114,6 +114,9 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .x{stroke:var(--xm);stroke-width:.05;stroke-linecap:round;opacity:.85}
 .x.auto{opacity:.32}
 .play{position:relative}
+.land main{max-width:940px;flex-direction:row;align-items:center;justify-content:center;gap:40px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+.land main header{margin:0;flex:0 1 340px}
+.land main .setup{flex:0 1 440px}
 .land .play.on{display:grid;max-width:none;grid-template-columns:64px 64px minmax(0,1fr) 64px 64px;grid-template-rows:58px minmax(0,1fr) minmax(0,1fr);gap:10px;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 .land .top,.land .foot{display:contents}
 .land #undo{grid-area:1/1;width:auto}.land #redo{grid-area:1/2;width:auto}
