@@ -116,6 +116,9 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .ln.miss{stroke:var(--miss)}
 .x{stroke:var(--xm);stroke-width:.05;stroke-linecap:round;opacity:.85}
 .x.auto{opacity:.32}
+.x.flag{stroke:var(--err);opacity:1;stroke-width:.08;animation:blink .45s 4 alternate}
+.ln.flag{stroke:var(--err);stroke-width:.17;animation:blink .45s 4 alternate}
+@keyframes blink{from{opacity:1}to{opacity:.15}}
 .play{position:relative}
 .land main{max-width:940px;flex-direction:row;align-items:center;justify-content:center;gap:40px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 .land main header{margin:0;flex:0 1 340px}
@@ -159,7 +162,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .empty{color:var(--mute);font-size:14px;padding:8px 0}
 .err-msg{color:var(--err);font-size:14px;min-height:20px;margin:-6px 0 8px}
 .modal .row.spread{justify-content:space-between;flex-wrap:wrap}
-#toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast{position:fixed;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 64px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 .win p small{display:block;font-size:14px;margin-top:2px}
 .win p small.new{color:var(--line);font-weight:700}
@@ -925,6 +928,9 @@ function render() {
       const auto = s === 0 && !!ax && ax[e] === 1;
       x.style.display = s === 2 || auto ? '' : 'none';
       x.classList.toggle('auto', auto);
+      const fl = game.flag === e;                  // mistake pointed out by the hint
+      ln.classList.toggle('flag', fl && user);
+      x.classList.toggle('flag', fl && s === 2);
     }
   }
   const ax2 = ax || new Uint8Array(NE);
@@ -1022,6 +1028,7 @@ function setHint(e, on) {
 }
 function setEdge(e, v) {
   const old = game.edges[e]; if (old === v) return;
+  game.flag = null;
   drag.changes.push([e, old, v, isHint(e), false]);
   setHint(e, false);
   game.edges[e] = v;
@@ -1029,6 +1036,7 @@ function setEdge(e, v) {
 }
 // drawing over a hint line keeps the line and makes it the player's own (dark)
 function claim(e) {
+  game.flag = null;
   drag.changes.push([e, 1, 1, true, false]);
   setHint(e, false);
   tap();
@@ -1176,11 +1184,13 @@ $('mLine').addEventListener('click', () => setMode(1));
 $('mX').addEventListener('click', () => setMode(2));
 $('undo').addEventListener('click', () => {
   const g = undoStack.pop(); if (!g) return;
+  game.flag = null;
   for (let i = g.length - 1; i >= 0; i--) { const [e, old, , hb] = g[i]; game.edges[e] = old; if (g[i].length > 3) setHint(e, hb); }
   redoStack.push(g); render();
 });
 $('redo').addEventListener('click', () => {
   const g = redoStack.pop(); if (!g) return;
+  game.flag = null;
   for (const c of g) { const [e, , v, , ha] = c; game.edges[e] = v; if (c.length > 3) setHint(e, ha); }
   undoStack.push(g); checkWin(); render();
 });
@@ -1198,13 +1208,25 @@ $('clear').addEventListener('click', () => {
   ask('모두 지울까요?', game.revealed ? '처음부터 다시 풀어요. 타이머도 0부터 시작해요.' : '그린 선과 ✕를 모두 지워요. 되돌리기로 되살릴 수 있어요.', '지우기', () => {
     if (game.revealed) { restart(); return; }
     const ch = []; game.edges.forEach((v, e) => { if (v) ch.push([e, v, 0, isHint(e), false]); game.edges[e] = 0; });
-    game.hints = [];
+    game.hints = []; game.flag = null;
     if (ch.length) { undoStack.push(ch); redoStack = []; }
     render();
   });
 });
 $('hint').addEventListener('click', () => {
   closeMenu(); if (!game || game.done) return;
+  // the board already has a mistake: mark one (the most recently drawn wrong line first) instead of adding a line
+  const wrongLine = e => game.edges[e] === 1 && !game.sol[e], wrongX = e => game.edges[e] === 2 && game.sol[e];
+  let bad = -1;
+  for (let i = undoStack.length - 1; i >= 0 && bad < 0; i--)
+    for (let j = undoStack[i].length - 1; j >= 0; j--) { const e = undoStack[i][j][0]; if (undoStack[i][j][2] === 1 && wrongLine(e)) { bad = e; break; } }
+  if (bad < 0) bad = game.edges.findIndex((v, e) => wrongLine(e));
+  if (bad < 0) bad = game.edges.findIndex((v, e) => wrongX(e));
+  if (bad >= 0) {
+    game.flag = bad; game.hintCount = (game.hintCount || 0) + 1;
+    toast(game.edges[bad] === 1 ? '빨간 선이 틀렸어요' : '빨간 ✕ 자리에 선이 있어야 해요');
+    tap(); render(); return;
+  }
   // what the player has right so far: correct lines and correct ✕s (mistakes are ignored)
   const init = new Int8Array(topo.NE).fill(-1);
   game.edges.forEach((v, e) => { if (v === 1 && game.sol[e]) init[e] = 1; else if (v === 2 && !game.sol[e]) init[e] = 0; });
@@ -1344,7 +1366,7 @@ addEventListener('wheel', ev => { if (ev.ctrlKey) ev.preventDefault(); }, { pass
 addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ['+', '=', '-', '0'].includes(ev.key)) ev.preventDefault(); });
 
 function restart() {
-  game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0; game.hints = []; game.hintCount = 0; game.recorded = false; game.bestMsg = '';
+  game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0; game.hints = []; game.hintCount = 0; game.recorded = false; game.bestMsg = ''; game.flag = null;
   undoStack = []; redoStack = []; render(); startClock();
 }
 // a phone's delayed click from the finishing tap can land on the win screen; ignore it
