@@ -44,6 +44,8 @@ select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius
 .big:disabled{opacity:.6;cursor:progress}
 .big.sub{background:var(--bg);color:var(--ink);border:1px solid var(--edge);display:none}
 .big.sub.on{display:block}
+.duo{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.duo button{height:46px;border-radius:12px;border:1px solid var(--edge);background:var(--bg);cursor:pointer;font-weight:500}
 .prog{grid-column:1/-1;height:6px;border-radius:3px;background:var(--soft);overflow:hidden;display:none}
 .prog.on{display:block}
 .prog i{display:block;height:100%;width:0;background:var(--line);transition:width .15s}
@@ -81,6 +83,7 @@ select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius
   </div>
   <button class="big" id="start" type="button">게임 시작</button>
   <button class="big sub" id="resume" type="button">이어서 하기</button>
+  <div class="duo"><button type="button" id="openLoad">퍼즐 불러오기</button><button type="button" id="openRec">기록</button></div>
   <div class="prog" id="prog"><i id="progbar"></i></div>
 </section>
 </main>
@@ -116,7 +119,9 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .play{position:relative}
 .land main{max-width:940px;flex-direction:row;align-items:center;justify-content:center;gap:40px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 .land main header{margin:0;flex:0 1 340px}
-.land main .setup{flex:0 1 440px}
+.land main .setup{flex:0 1 440px;gap:8px;padding:12px}
+.land main select,.land main input[type=number]{height:42px}
+.land main .big{height:48px}
 .land .play.on{display:grid;max-width:none;grid-template-columns:64px 64px minmax(0,1fr) 64px 64px;grid-template-rows:58px minmax(0,1fr) minmax(0,1fr);gap:10px;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 .land .top,.land .foot{display:contents}
 .land #undo{grid-area:1/1;width:auto}.land #redo{grid-area:1/2;width:auto}
@@ -140,6 +145,24 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .menu button:disabled{opacity:.4}
 .modal{position:fixed;inset:0;z-index:30;background:rgb(0 0 0/.32);display:none;place-items:center;padding:20px}
 .modal.on{display:grid}
+#ask{z-index:40}
+.modal>div.wide{width:min(460px,100%);max-height:calc(100% - 8px);display:flex;flex-direction:column}
+.modal .list{overflow-y:auto;min-height:0;flex:1;margin:0 -6px 12px;padding:0 6px}
+.modal h4{margin:14px 0 6px;font-size:14px;color:var(--mute);font-weight:500}
+.code{width:100%;height:auto;min-height:46px;padding:10px 12px;border:1px solid var(--edge);border-radius:12px;background:var(--bg);font:14px/1.4 ui-monospace,Menlo,monospace;word-break:break-all;resize:none;margin-bottom:12px}
+.item{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--edge)}
+.item:last-child{border-bottom:0}
+.item .t{flex:1;min-width:0;cursor:pointer;line-height:1.35}
+.item .t b{font-weight:700}.item .t small{display:block;color:var(--mute);font-size:13px}
+.item button.x{width:40px;height:40px;border:0;background:none;color:var(--mute);border-radius:10px;cursor:pointer;font-size:18px}
+.item .ok{color:var(--line);font-weight:700}.item .no{color:var(--err);font-weight:700}
+.empty{color:var(--mute);font-size:14px;padding:8px 0}
+.err-msg{color:var(--err);font-size:14px;min-height:20px;margin:-6px 0 8px}
+.modal .row.spread{justify-content:space-between;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+.win p small{display:block;font-size:14px;margin-top:2px}
+.win p small.new{color:var(--line);font-weight:700}
 .modal>div{background:var(--card);border-radius:20px;padding:20px;width:min(360px,100%);box-shadow:0 16px 48px rgb(0 0 0/.2)}
 .modal h3{margin:0 0 6px;font-size:20px}
 .modal p{margin:0 0 16px;color:var(--mute);font-size:15px}
@@ -175,12 +198,14 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
     <button type="button" role="menuitem" id="hint">힌트</button>
     <button type="button" role="menuitem" id="clear">모두 지우기</button>
     <button type="button" role="menuitem" id="reveal">정답 보기</button>
+    <button type="button" role="menuitem" id="shareBtn">퍼즐 공유</button>
+    <button type="button" role="menuitem" id="saveBtn">퍼즐 저장</button>
   </div>
   <div class="stage" id="stage">
     <div class="board"><svg id="svg" role="img" aria-label="Fencey 보드"></svg></div>
     <div class="win" id="win"><div>
       <h2>완성!</h2>
-      <p>기록 <b id="wtime">0:00</b><span id="whint"></span></p>
+      <p>기록 <b id="wtime">0:00</b><span id="whint"></span><small id="wbest"></small></p>
       <div class="row"><button type="button" id="again">다시 풀기</button><button type="button" class="pri" id="next">홈 화면</button></div>
     </div></div>
   </div>
@@ -196,6 +221,30 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
   <h3 id="askT"></h3><p id="askP"></p>
   <div class="row"><button type="button" id="askNo">취소</button><button type="button" class="pri" id="askOk"></button></div>
 </div></div>
+
+<div class="modal" id="shareM" role="dialog" aria-modal="true" aria-labelledby="shareT"><div>
+  <h3 id="shareT">퍼즐 공유</h3>
+  <p>이 코드나 링크를 받은 사람은 똑같은 퍼즐을 풀 수 있어요.</p>
+  <textarea class="code" id="shareCode" rows="2" readonly></textarea>
+  <div class="row spread"><button type="button" id="copyCode">코드 복사</button><button type="button" id="copyLink">링크 복사</button><button type="button" id="nativeShare" hidden>공유하기</button><button type="button" class="pri" id="shareOk">닫기</button></div>
+</div></div>
+
+<div class="modal" id="loadM" role="dialog" aria-modal="true" aria-labelledby="loadT"><div class="wide">
+  <h3 id="loadT">퍼즐 불러오기</h3>
+  <textarea class="code" id="loadCode" rows="2" placeholder="퍼즐 코드나 링크를 붙여 넣으세요"></textarea>
+  <div class="err-msg" id="loadErr"></div>
+  <div class="row"><button type="button" class="pri" id="loadGo">불러오기</button></div>
+  <h4>저장한 퍼즐</h4>
+  <div class="list" id="savedList"></div>
+  <div class="row"><button type="button" id="loadOk">닫기</button></div>
+</div></div>
+
+<div class="modal" id="recM" role="dialog" aria-modal="true" aria-labelledby="recT"><div class="wide">
+  <h3 id="recT">기록</h3>
+  <div class="list" id="recList"></div>
+  <div class="row spread"><button type="button" id="recClear">기록 지우기</button><button type="button" class="pri" id="recOk">닫기</button></div>
+</div></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <div class="modal" id="prefs" role="dialog" aria-modal="true" aria-labelledby="prefsT"><div>
   <h3 id="prefsT">설정</h3>
@@ -705,10 +754,72 @@ function finish(p, seed, diff) {
   $('start').disabled = false; $('start').textContent = '게임 시작';
   $('prog').classList.remove('on');
   if (!p) { $('start').textContent = '다시 시도해 주세요'; return; }
-  game = { H: p.H, W: p.W, clues: Array.from(p.clues), sol: Array.from(p.solution), edges: new Array(p.T.NE).fill(0), elapsed: 0, done: false, revealed: false, diff, seed, hints: [], hintCount: 0 };
+  startPuzzle({ H: p.H, W: p.W, clues: Array.from(p.clues), sol: Array.from(p.solution), diff });
+}
+function startPuzzle(p, progress) {
+  const NE = (p.H + 1) * p.W + p.H * (p.W + 1);
+  game = { H: p.H, W: p.W, clues: p.clues, sol: p.sol, edges: new Array(NE).fill(0), elapsed: 0, done: false, revealed: false,
+           diff: p.diff, code: p.code || encodePuzzle(p.W, p.H, p.diff, p.clues), hints: [], hintCount: 0, recorded: false };
+  if (progress) Object.assign(game, progress);
   undoStack = []; redoStack = [];
   load(); show('play');
 }
+
+// ----- puzzle codes: the puzzle itself (size, difficulty, numbers) packed into letters and digits -----
+const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+function encodePuzzle(W, H, diff, clues) {
+  let n = 1n;                                   // leading 1 keeps leading blank cells
+  for (let i = clues.length - 1; i >= 0; i--) n = n * 5n + BigInt(clues[i] < 0 ? 4 : clues[i]);
+  n = (n * 16n + BigInt(W - 4)) * 16n + BigInt(H - 4);
+  n = n * 4n + BigInt(diff & 3);
+  let out = '';
+  while (n > 0n) { out = B62[Number(n % 62n)] + out; n /= 62n; }
+  return '1' + out;                             // '1' = code format version
+}
+function decodePuzzle(code) {
+  if (!/^1[0-9A-Za-z]+$/.test(code)) return null;
+  let n = 0n;
+  for (const ch of code.slice(1)) n = n * 62n + BigInt(B62.indexOf(ch));
+  const diff = Number(n % 4n); n /= 4n;
+  const H = Number(n % 16n) + 4; n /= 16n;
+  const W = Number(n % 16n) + 4; n /= 16n;
+  if (W > 15 || H > 15) return null;
+  const clues = [];
+  for (let i = 0; i < W * H; i++) { const v = Number(n % 5n); n /= 5n; clues.push(v === 4 ? -1 : v); }
+  if (n !== 1n) return null;
+  return { W, H, diff, clues };
+}
+// code or link -> playable puzzle with its (unique) answer, or null
+function puzzleFromText(text) {
+  const m = String(text || '').trim().match(/(1[0-9A-Za-z]{4,})\s*$/);
+  const d = m && decodePuzzle(m[1]); if (!d) return null;
+  const T = makeTopo(d.H, d.W), cl = Int8Array.from(d.clues);
+  let sol = null;
+  const r = solve(T, cl, 0, 0, null, 4);
+  if (r.solved) sol = Array.from(r.state);
+  else {
+    const s = solve(T, cl, 2, 300000);
+    if (s.count !== 1 || s.aborted) return null;
+    sol = Array.from(s.solution, x => x === 1 ? 1 : 0);
+  }
+  return { H: d.H, W: d.W, clues: d.clues, sol, diff: d.diff, code: m[1] };
+}
+const SITE = 'https://header1213.github.io/fencey/';
+const store = {
+  get(k, def) { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch (e) { return def; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1800); }
+async function copyText(text, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) {}
+  }
+  if (btn) { const old = btn.dataset.label || btn.textContent; btn.dataset.label = old; btn.textContent = ok ? '복사했어요' : '복사 실패'; setTimeout(() => btn.textContent = old, 1500); }
+}
+const fmtDate = t => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 $('start').addEventListener('click', newGame);
 $('resume').addEventListener('click', () => game && show('play'));
 $('back').addEventListener('click', () => show('setup'));
@@ -865,12 +976,28 @@ function render() {
   wEl.classList.toggle('on', winOn);
   $('wtime').textContent = fmt(game.elapsed);
   $('whint').textContent = game.hintCount ? ` · 힌트 ${game.hintCount}회` : '';
+  $('wbest').textContent = game.bestMsg || ''; $('wbest').className = game.bestNew ? 'new' : '';
   $('hint').disabled = game.done;
 }
 function checkWin() {
   if (game.done) return;
   for (let e = 0; e < topo.NE; e++) if ((game.edges[e] === 1) !== (game.sol[e] === 1)) return;
   stopClock(); game.done = true; showTime();
+  recordResult(true);
+}
+// ----- records: one entry per finished game, kept on this device -----
+const REC_KEY = 'fencey-records';
+function recordResult(solved) {
+  if (game.recorded) return;
+  game.recorded = true;
+  const recs = store.get(REC_KEY, []);
+  const same = r => r.W === game.W && r.H === game.H && r.diff === game.diff && r.solved && !r.hints;
+  const prev = recs.filter(same).reduce((m, r) => Math.min(m, r.time), Infinity);
+  const rec = { at: Date.now(), W: game.W, H: game.H, diff: game.diff, hints: game.hintCount || 0, solved, time: Math.round(game.elapsed), code: game.code };
+  recs.unshift(rec); store.set(REC_KEY, recs.slice(0, 500));
+  game.bestMsg = solved && !rec.hints && rec.time < prev ? (prev === Infinity ? '' : '새 최고 기록!')
+               : prev < Infinity ? `최고 기록 ${fmt(prev)}` : '';
+  game.bestNew = game.bestMsg === '새 최고 기록!';
 }
 
 // ----- input -----
@@ -1092,7 +1219,7 @@ $('hint').addEventListener('click', () => {
 $('reveal').addEventListener('click', () => {
   closeMenu(); if (!game || game.done) return;
   ask('정답을 볼까요?', '잘못 그은 선은 빨간색, 빠진 선은 연한 초록색으로 보여요. 이 판은 완성 기록이 남지 않아요.', '정답 보기', () => {
-    stopClock(); game.revealed = true; game.done = true; showTime(); render();
+    stopClock(); game.revealed = true; game.done = true; showTime(); recordResult(false); render();
   });
 });
 const prefs = { err: true, autoX: true, haptic: true, time: true, portrait: false };
@@ -1102,8 +1229,87 @@ for (const [id, key] of [['pErr', 'err'], ['pAuto', 'autoX'], ['pHap', 'haptic']
   $(id).addEventListener('change', () => { prefs[key] = $(id).checked; try { localStorage.setItem('fencey-prefs', JSON.stringify(prefs)); } catch (e) {} if (game) render(); });
 $('setBtn').addEventListener('click', () => { closeMenu(); $('prefs').classList.add('on'); });
 $('prefsOk').addEventListener('click', () => $('prefs').classList.remove('on'));
-for (const m of ['ask', 'prefs']) $(m).addEventListener('click', ev => { if (ev.target === $(m)) $(m).classList.remove('on'); });
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeMenu(); $('ask').classList.remove('on'); $('prefs').classList.remove('on'); } });
+const MODALS = ['ask', 'prefs', 'shareM', 'loadM', 'recM'];
+for (const m of MODALS) $(m).addEventListener('click', ev => { if (ev.target === $(m)) $(m).classList.remove('on'); });
+const openM = id => $(id).classList.add('on'), closeM = id => $(id).classList.remove('on');
+// share
+$('shareBtn').addEventListener('click', () => {
+  closeMenu(); if (!game) return;
+  game.code = game.code || encodePuzzle(game.W, game.H, game.diff, game.clues);
+  $('shareCode').value = game.code;
+  $('nativeShare').hidden = !navigator.share;
+  openM('shareM');
+});
+$('copyCode').addEventListener('click', ev => copyText(game.code, ev.currentTarget));
+$('copyLink').addEventListener('click', ev => copyText(SITE + '#' + game.code, ev.currentTarget));
+$('nativeShare').addEventListener('click', async () => {
+  try { await navigator.share({ title: 'Fencey 퍼즐', text: `${game.W}×${game.H} · ${NAMES[game.diff]} Fencey 퍼즐`, url: SITE + '#' + game.code }); } catch (e) {}
+});
+$('shareOk').addEventListener('click', () => closeM('shareM'));
+// save (puzzle + current progress)
+const SAVE_KEY = 'fencey-saved';
+$('saveBtn').addEventListener('click', () => {
+  closeMenu(); if (!game) return;
+  game.code = game.code || encodePuzzle(game.W, game.H, game.diff, game.clues);
+  const list = store.get(SAVE_KEY, []).filter(x => x.code !== game.code);
+  list.unshift({ code: game.code, W: game.W, H: game.H, diff: game.diff, at: Date.now(),
+                 edges: game.edges.slice(), elapsed: Math.round(elapsed()), hints: game.hints || [], hintCount: game.hintCount || 0, done: game.done });
+  toast(store.set(SAVE_KEY, list.slice(0, 100)) ? '퍼즐을 저장했어요' : '저장하지 못했어요');
+});
+// load
+function renderSaved() {
+  const list = store.get(SAVE_KEY, []);
+  $('savedList').innerHTML = list.length ? list.map((x, i) => `<div class="item"><div class="t" data-i="${i}"><b>${esc(x.W)}×${esc(x.H)} · ${esc(NAMES[x.diff] ?? '')}</b><small>${esc(fmtDate(x.at))} 저장 · ${x.done ? '완성' : '진행 ' + esc(fmt(x.elapsed || 0))}</small></div><button type="button" class="x" data-del="${i}" aria-label="삭제">✕</button></div>`).join('')
+    : '<div class="empty">저장한 퍼즐이 없어요. 게임 중 ⋯ 메뉴의 \'퍼즐 저장\'으로 저장할 수 있어요.</div>';
+}
+function confirmReplace(go) {
+  if (game && !game.done) ask('새 퍼즐을 열까요?', '진행 중인 퍼즐은 사라져요. 남기려면 먼저 \'퍼즐 저장\'을 해 주세요.', '열기', go);
+  else go();
+}
+$('openLoad').addEventListener('click', () => { $('loadErr').textContent = ''; renderSaved(); openM('loadM'); });
+$('loadOk').addEventListener('click', () => closeM('loadM'));
+$('loadGo').addEventListener('click', () => {
+  const p = puzzleFromText($('loadCode').value);
+  if (!p) { $('loadErr').textContent = '올바른 퍼즐 코드가 아니에요.'; return; }
+  closeM('loadM'); confirmReplace(() => { $('loadCode').value = ''; startPuzzle(p); });
+});
+$('savedList').addEventListener('click', ev => {
+  const list = store.get(SAVE_KEY, []);
+  const del = ev.target.closest('[data-del]');
+  if (del) { list.splice(+del.dataset.del, 1); store.set(SAVE_KEY, list); renderSaved(); return; }
+  const t = ev.target.closest('[data-i]'); if (!t) return;
+  const x = list[+t.dataset.i], p = x && puzzleFromText(x.code);
+  if (!p) { $('loadErr').textContent = '이 퍼즐을 열 수 없어요.'; return; }
+  closeM('loadM');
+  confirmReplace(() => startPuzzle(p, { edges: x.edges, elapsed: x.elapsed || 0, hints: x.hints || [], hintCount: x.hintCount || 0, done: !!x.done, recorded: !!x.done }));
+});
+// records
+function renderRecords() {
+  const recs = store.get(REC_KEY, []);
+  if (!recs.length) { $('recList').innerHTML = '<div class="empty">아직 기록이 없어요. 퍼즐을 완성하면 여기에 쌓여요.</div>'; return; }
+  const groups = new Map();
+  for (const r of recs) {
+    const k = `${r.W}x${r.H}-${r.diff}`;
+    const g = groups.get(k) || { W: r.W, H: r.H, diff: r.diff, n: 0, ok: 0, best: Infinity, sum: 0 };
+    g.n++; if (r.solved) { g.ok++; g.sum += r.time; if (!r.hints) g.best = Math.min(g.best, r.time); }
+    groups.set(k, g);
+  }
+  const sum = [...groups.values()].sort((a, b) => a.W * a.H - b.W * b.H || a.diff - b.diff).map(g =>
+    `<div class="item"><div class="t"><b>${g.W}×${g.H} · ${esc(NAMES[g.diff] ?? '')}</b><small>${g.n}판 · 성공 ${g.ok} · 최고 ${g.best < Infinity ? fmt(g.best) : '–'} · 평균 ${g.ok ? fmt(g.sum / g.ok) : '–'}</small></div></div>`).join('');
+  const recent = recs.slice(0, 50).map((r, i) =>
+    `<div class="item"><div class="t" data-r="${i}"><b>${r.W}×${r.H} · ${esc(NAMES[r.diff] ?? '')} · ${fmt(r.time)}</b><small>${esc(fmtDate(r.at))} · 힌트 ${r.hints}회 · <span class="${r.solved ? 'ok' : 'no'}">${r.solved ? '성공' : '정답 보기'}</span></small></div></div>`).join('');
+  $('recList').innerHTML = `<h4>크기·난이도별 (최고 기록은 힌트 없이 성공한 판)</h4>${sum}<h4>최근 기록 · 눌러서 같은 퍼즐 다시 풀기</h4>${recent}`;
+}
+$('openRec').addEventListener('click', () => { renderRecords(); openM('recM'); });
+$('recOk').addEventListener('click', () => closeM('recM'));
+$('recClear').addEventListener('click', () => { closeM('recM'); ask('기록을 모두 지울까요?', '이 기기에 저장된 완성 기록이 모두 사라져요. 되돌릴 수 없어요.', '지우기', () => { store.set(REC_KEY, []); toast('기록을 지웠어요'); }); });
+$('recList').addEventListener('click', ev => {
+  const t = ev.target.closest('[data-r]'); if (!t) return;
+  const r = store.get(REC_KEY, [])[+t.dataset.r], p = r && puzzleFromText(r.code);
+  if (!p) return;
+  closeM('recM'); confirmReplace(() => startPuzzle(p));
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeMenu(); MODALS.forEach(closeM); } });
 
 // ----- landscape layout and portrait lock -----
 function layout() {
@@ -1138,7 +1344,7 @@ addEventListener('wheel', ev => { if (ev.ctrlKey) ev.preventDefault(); }, { pass
 addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ['+', '=', '-', '0'].includes(ev.key)) ev.preventDefault(); });
 
 function restart() {
-  game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0; game.hints = []; game.hintCount = 0;
+  game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0; game.hints = []; game.hintCount = 0; game.recorded = false; game.bestMsg = '';
   undoStack = []; redoStack = []; render(); startClock();
 }
 // a phone's delayed click from the finishing tap can land on the win screen; ignore it
@@ -1171,6 +1377,13 @@ function boot(d) {
   if (d?.cw) $('cw').value = d.cw; if (d?.ch) $('ch').value = d.ch;
   if (d?.game?.clues) { game = d.game; load(); show(d.view === 'setup' ? 'setup' : 'play'); }
   else show('setup');
+  // opened from a shared link: start that puzzle
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h && /^1[0-9A-Za-z]{4,}$/.test(h) && !(game && game.code === h)) {
+    const p = puzzleFromText(h);
+    if (p) startPuzzle(p); else toast('링크의 퍼즐 코드가 올바르지 않아요');
+  }
+  if (h) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 }
