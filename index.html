@@ -157,7 +157,8 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .item:last-child{border-bottom:0}
 .item .t{flex:1;min-width:0;cursor:pointer;line-height:1.35}
 .item .t b{font-weight:700}.item .t small{display:block;color:var(--mute);font-size:13px}
-.item button.x{width:40px;height:40px;border:0;background:none;color:var(--mute);border-radius:10px;cursor:pointer;font-size:18px}
+.item button.x{width:40px;height:40px;border:0;background:none;color:var(--mute);border-radius:10px;cursor:pointer;font-size:18px;flex:none}
+.item button.x.arm{width:auto;padding:0 14px;background:var(--err);color:#fff;font-size:14px;font-weight:700}
 .item .ok{color:var(--line);font-weight:700}.item .no{color:var(--err);font-weight:700}
 .empty{color:var(--mute);font-size:14px;padding:8px 0}
 .err-msg{color:var(--err);font-size:14px;min-height:20px;margin:-6px 0 8px}
@@ -1319,13 +1320,31 @@ function renderRecords() {
   const sum = [...groups.values()].sort((a, b) => a.W * a.H - b.W * b.H || a.diff - b.diff).map(g =>
     `<div class="item"><div class="t"><b>${g.W}×${g.H} · ${esc(NAMES[g.diff] ?? '')}</b><small>${g.n}판 · 성공 ${g.ok} · 최고 ${g.best < Infinity ? fmt(g.best) : '–'} · 평균 ${g.ok ? fmt(g.sum / g.ok) : '–'}</small></div></div>`).join('');
   const recent = recs.slice(0, 50).map((r, i) =>
-    `<div class="item"><div class="t" data-r="${i}"><b>${r.W}×${r.H} · ${esc(NAMES[r.diff] ?? '')} · ${fmt(r.time)}</b><small>${esc(fmtDate(r.at))}${r.hints ? ` · 힌트 ${r.hints}회` : ''} · <span class="${r.solved ? 'ok' : 'no'}">${r.solved ? '성공' : '정답 보기'}</span></small></div></div>`).join('');
+    `<div class="item"><div class="t" data-r="${i}"><b>${r.W}×${r.H} · ${esc(NAMES[r.diff] ?? '')} · ${fmt(r.time)}</b><small>${esc(fmtDate(r.at))}${r.hints ? ` · 힌트 ${r.hints}회` : ''} · <span class="${r.solved ? 'ok' : 'no'}">${r.solved ? '성공' : '정답 보기'}</span></small></div><button type="button" class="x" data-rdel="${i}" aria-label="이 기록 삭제">✕</button></div>`).join('');
   $('recList').innerHTML = `<h4>크기·난이도별 (최고 기록은 힌트 없이 성공한 판)</h4>${sum}<h4>최근 기록 · 눌러서 같은 퍼즐 다시 풀기</h4>${recent}`;
 }
 $('openRec').addEventListener('click', () => { renderRecords(); openM('recM'); });
 $('recOk').addEventListener('click', () => closeM('recM'));
-$('recClear').addEventListener('click', () => { closeM('recM'); ask('기록을 모두 지울까요?', '이 기기에 저장된 완성 기록이 모두 사라져요. 되돌릴 수 없어요.', '지우기', () => { store.set(REC_KEY, []); toast('기록을 지웠어요'); }); });
+// clearing everything asks on top of the records window and keeps it open
+$('recClear').addEventListener('click', () => {
+  if (!store.get(REC_KEY, []).length) return;
+  ask('기록을 모두 지울까요?', '이 기기에 저장된 완성 기록이 모두 사라져요. 되돌릴 수 없어요.', '모두 지우기', () => { store.set(REC_KEY, []); renderRecords(); toast('기록을 모두 지웠어요'); });
+});
 $('recList').addEventListener('click', ev => {
+  // one record: first tap on ✕ turns it into "삭제", second tap deletes
+  const del = ev.target.closest('[data-rdel]');
+  if (del) {
+    if (!del.classList.contains('arm')) {
+      $('recList').querySelectorAll('.arm').forEach(b => { b.classList.remove('arm'); b.textContent = '✕'; });
+      del.classList.add('arm'); del.textContent = '삭제';
+      clearTimeout(del._t); del._t = setTimeout(() => { del.classList.remove('arm'); del.textContent = '✕'; }, 3000);
+      return;
+    }
+    const recs = store.get(REC_KEY, []); recs.splice(+del.dataset.rdel, 1); store.set(REC_KEY, recs);
+    const y = $('recList').scrollTop; renderRecords(); $('recList').scrollTop = y;
+    toast('기록을 지웠어요');
+    return;
+  }
   const t = ev.target.closest('[data-r]'); if (!t) return;
   const r = store.get(REC_KEY, [])[+t.dataset.r], p = r && puzzleFromText(r.code);
   if (!p) return;
