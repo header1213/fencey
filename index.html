@@ -146,11 +146,11 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .menu button{display:block;width:100%;height:48px;padding:0 14px;border:0;background:none;border-radius:10px;text-align:start;cursor:pointer;font-size:16px}
 .menu button:hover,.menu button:focus-visible{background:var(--soft)}
 .menu button:disabled{opacity:.4}
-.modal{position:fixed;inset:0;z-index:30;background:rgb(0 0 0/.32);display:none;place-items:center;padding:20px}
+.modal{position:fixed;inset:0;z-index:30;background:rgb(0 0 0/.32);display:none;place-items:center;grid-template-rows:minmax(0,1fr);padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
 .modal.on{display:grid}
 #ask{z-index:40}
-.modal>div.wide{width:min(460px,100%);max-height:calc(100% - 8px);display:flex;flex-direction:column}
-.modal .list{overflow-y:auto;min-height:0;flex:1;margin:0 -6px 12px;padding:0 6px}
+.modal>div.wide{width:min(460px,100%);max-height:100%;display:flex;flex-direction:column;min-height:0}
+.modal .list{overflow-y:auto;min-height:0;flex:1 1 auto;margin:0 -6px 12px;padding:0 6px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .modal h4{margin:14px 0 6px;font-size:14px;color:var(--mute);font-weight:500}
 .code{width:100%;height:auto;min-height:46px;padding:10px 12px;border:1px solid var(--edge);border-radius:12px;background:var(--bg);font:14px/1.4 ui-monospace,Menlo,monospace;word-break:break-all;resize:none;margin-bottom:12px}
 .item{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--edge)}
@@ -1319,7 +1319,7 @@ function renderRecords() {
   const sum = [...groups.values()].sort((a, b) => a.W * a.H - b.W * b.H || a.diff - b.diff).map(g =>
     `<div class="item"><div class="t"><b>${g.W}×${g.H} · ${esc(NAMES[g.diff] ?? '')}</b><small>${g.n}판 · 성공 ${g.ok} · 최고 ${g.best < Infinity ? fmt(g.best) : '–'} · 평균 ${g.ok ? fmt(g.sum / g.ok) : '–'}</small></div></div>`).join('');
   const recent = recs.slice(0, 50).map((r, i) =>
-    `<div class="item"><div class="t" data-r="${i}"><b>${r.W}×${r.H} · ${esc(NAMES[r.diff] ?? '')} · ${fmt(r.time)}</b><small>${esc(fmtDate(r.at))} · 힌트 ${r.hints}회 · <span class="${r.solved ? 'ok' : 'no'}">${r.solved ? '성공' : '정답 보기'}</span></small></div></div>`).join('');
+    `<div class="item"><div class="t" data-r="${i}"><b>${r.W}×${r.H} · ${esc(NAMES[r.diff] ?? '')} · ${fmt(r.time)}</b><small>${esc(fmtDate(r.at))}${r.hints ? ` · 힌트 ${r.hints}회` : ''} · <span class="${r.solved ? 'ok' : 'no'}">${r.solved ? '성공' : '정답 보기'}</span></small></div></div>`).join('');
   $('recList').innerHTML = `<h4>크기·난이도별 (최고 기록은 힌트 없이 성공한 판)</h4>${sum}<h4>최근 기록 · 눌러서 같은 퍼즐 다시 풀기</h4>${recent}`;
 }
 $('openRec').addEventListener('click', () => { renderRecords(); openM('recM'); });
