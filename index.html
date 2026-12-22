@@ -30,6 +30,8 @@ button,select,input{font:inherit;color:inherit}
 <style>
 main{max-width:520px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));height:100%;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center}
 main.hide{display:none}
+main{position:relative}
+.ver{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));margin:0;font-size:12px;color:var(--mute);opacity:.8;pointer-events:none}
 header{text-align:center;margin:0 0 22px}
 header .logo{display:block;width:72px;height:72px;margin:0 auto 14px}
 h1{font-size:32px;line-height:1.05;font-weight:900;margin:0;letter-spacing:-.5px}
@@ -86,6 +88,7 @@ select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius
   <div class="duo"><button type="button" id="openLoad">퍼즐 불러오기</button><button type="button" id="openRec">기록</button></div>
   <div class="prog" id="prog"><i id="progbar"></i></div>
 </section>
+<p class="ver" id="ver"></p>
 </main>
 
 <style>
@@ -123,6 +126,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .land main{max-width:940px;flex-direction:row;align-items:center;justify-content:center;gap:40px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 .land main header{margin:0;flex:0 1 340px}
 .land main .setup{flex:0 1 440px;gap:8px;padding:12px}
+.land .ver{right:auto;left:max(14px,env(safe-area-inset-left))}
 .land main select,.land main input[type=number]{height:42px}
 .land main .big{height:48px}
 .land .play.on{display:grid;max-width:none;grid-template-columns:64px 64px minmax(0,1fr) 64px 64px;grid-template-rows:58px minmax(0,1fr) minmax(0,1fr);gap:10px;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
@@ -710,6 +714,8 @@ let game = null;          // {H,W,clues[],sol[],edges[],elapsed,done,revealed,di
 let mode = 1;             // 1 line, 2 X
 let undoStack = [], redoStack = [], tick = null, t0 = 0;
 let topo = null, view = 'setup';
+const VERSION = '0.0.0';   // raise by 0.0.1 with every update
+$('ver').textContent = `버전 정보: v${VERSION}`;
 const NAMES = ['쉬움', '보통', '어려움', '전문가'];
 
 const fmt = s => { s = Math.floor(s); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
