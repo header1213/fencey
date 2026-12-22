@@ -188,6 +188,15 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .opt input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 3px rgb(0 0 0/.25)}
 .opt input:checked{background:var(--line)}
 .opt input:checked::after{transform:translateX(20px)}
+.pause{position:absolute;inset:0;display:none;place-items:center;z-index:5}
+.pause.on{display:grid}
+.pause>div{background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:24px 28px;text-align:center;box-shadow:0 10px 40px rgb(0 0 0/.12)}
+.pause h2{margin:0;font-size:30px;font-weight:900;line-height:1.1}
+.pause p{margin:6px 0 16px;color:var(--mute);font-variant-numeric:tabular-nums}
+.pause button{height:50px;padding:0 26px;border-radius:14px;border:0;background:var(--line);color:light-dark(#fff,#0d1813);font-weight:700;font-size:17px;cursor:pointer}
+.stage.away .board{visibility:hidden}
+.time{cursor:pointer}
+.time.paused{opacity:.45}
 .win{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);backdrop-filter:blur(2px)}
 .win.on{display:grid;animation:winIn .6s step-end}
 @keyframes winIn{from{pointer-events:none}to{pointer-events:auto}}
@@ -202,7 +211,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 <section class="play" id="play" aria-label="퍼즐">
   <div class="top">
     <button class="back" id="back" type="button" aria-label="설정으로">‹</button>
-    <div class="ttl"><div class="time" id="time">0:00</div><small id="meta"></small></div>
+    <div class="ttl"><div class="time" id="time" role="button" tabindex="0" aria-label="타이머, 눌러서 일시정지">0:00</div><small id="meta"></small></div>
     <button class="tool ico" id="setBtn" type="button" aria-label="설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <button class="tool ico" id="moreBtn" type="button" aria-label="더 보기" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></svg></button>
   </div>
@@ -215,6 +224,11 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
   </div>
   <div class="stage" id="stage">
     <div class="board"><svg id="svg" role="img" aria-label="Fencey 보드"></svg></div>
+    <div class="pause" id="pauseOv" role="dialog" aria-label="일시정지"><div>
+      <h2>일시정지</h2>
+      <p id="ptime">0:00</p>
+      <button type="button" id="resumeBtn">계속하기</button>
+    </div></div>
     <div class="win" id="win"><div>
       <h2>완성!</h2>
       <p>기록 <b id="wtime">0:00</b><span id="whint"></span><small id="wbest"></small></p>
@@ -713,8 +727,8 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 let game = null;          // {H,W,clues[],sol[],edges[],elapsed,done,revealed,diff,seed}
 let mode = 1;             // 1 line, 2 X
 let undoStack = [], redoStack = [], tick = null, t0 = 0;
-let topo = null, view = 'setup';
-const VERSION = '0.0.0';   // raise by 0.0.1 with every update
+let topo = null, view = 'setup', away = false;
+const VERSION = '0.0.1';   // raise by 0.0.1 with every update
 $('ver').textContent = `버전 정보: v${VERSION}`;
 const NAMES = ['쉬움', '보통', '어려움', '전문가'];
 
@@ -730,6 +744,7 @@ function show(v) {
   $('play').classList.toggle('on', v === 'play');
   document.body.classList.toggle('playing', v === 'play');
   $('resume').classList.toggle('on', v === 'setup' && !!game && !game.done);
+  away = false; $('stage').classList.remove('away'); $('pauseOv').classList.remove('on');
   if (v === 'play') { fit(); if (!game.done) startClock(); else showTime(); }
   else stopClock();
 }
@@ -1163,7 +1178,7 @@ function movePinch() {
   applyZoom();
 }
 stage.addEventListener('pointerdown', ev => {
-  if (!game || ev.target.closest('.win')) return;
+  if (!game || ev.target.closest('.win') || ev.target.closest('.pause')) return;
   ev.preventDefault();
   { const [lx, ly] = toLocal(ev.clientX, ev.clientY); pts.set(ev.pointerId, { x: lx, y: ly }); }
   try { stage.setPointerCapture(ev.pointerId); } catch (e) {}
@@ -1263,6 +1278,27 @@ for (const [id, key] of [['pErr', 'err'], ['pAuto', 'autoX'], ['pHap', 'haptic']
 $('setBtn').addEventListener('click', () => { closeMenu(); $('prefs').classList.add('on'); });
 $('prefsOk').addEventListener('click', () => $('prefs').classList.remove('on'));
 const MODALS = ['ask', 'prefs', 'shareM', 'loadM', 'recM'];
+// ----- pause: the clock stops while a menu or window is open, or while the player is away -----
+function updatePause() {
+  if (!game || view !== 'play' || game.done) return;
+  const overlay = menu.classList.contains('on') || MODALS.some(id => $(id).classList.contains('on'));
+  const pause = away || overlay;
+  $('stage').classList.toggle('away', away);
+  $('pauseOv').classList.toggle('on', away);
+  $('time').classList.toggle('paused', pause);
+  if (pause && t0) stopClock();
+  else if (!pause && !t0) startClock();
+  showTime(); $('ptime').textContent = fmt(elapsed());
+}
+const pauseNow = () => { if (game && view === 'play' && !game.done && !away) { away = true; closeMenu(); updatePause(); } };
+const watchPause = new MutationObserver(updatePause);
+for (const el of [menu, ...MODALS.map(id => $(id))]) watchPause.observe(el, { attributes: true, attributeFilter: ['class'] });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseNow(); });
+addEventListener('pagehide', pauseNow);
+addEventListener('blur', pauseNow);
+$('time').addEventListener('click', pauseNow);
+$('time').addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pauseNow(); } });
+$('resumeBtn').addEventListener('click', () => { away = false; updatePause(); });
 for (const m of MODALS) $(m).addEventListener('click', ev => { if (ev.target === $(m)) $(m).classList.remove('on'); });
 const openM = id => $(id).classList.add('on'), closeM = id => $(id).classList.remove('on');
 // share
