@@ -150,15 +150,15 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .modal.on{display:grid}
 #ask{z-index:40}
 .modal>div.wide{width:min(460px,100%);max-height:100%;display:flex;flex-direction:column;min-height:0}
-.modal .list{overflow-y:auto;min-height:0;flex:1 1 auto;margin:0 -6px 12px;padding:0 6px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.modal .list{overflow-y:auto;overflow-x:hidden;min-height:0;flex:1 1 auto;margin:0 -6px 12px;padding:0 6px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .modal h4{margin:14px 0 6px;font-size:14px;color:var(--mute);font-weight:500}
 .code{width:100%;height:auto;min-height:46px;padding:10px 12px;border:1px solid var(--edge);border-radius:12px;background:var(--bg);font:14px/1.4 ui-monospace,Menlo,monospace;word-break:break-all;resize:none;margin-bottom:12px}
 .item{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--edge)}
 .item:last-child{border-bottom:0}
-.item .t{flex:1;min-width:0;cursor:pointer;line-height:1.35}
+.item .t{flex:1;min-width:0;cursor:pointer;line-height:1.35;overflow-wrap:anywhere}
 .item .t b{font-weight:700}.item .t small{display:block;color:var(--mute);font-size:13px}
 .item button.x{width:40px;height:40px;border:0;background:none;color:var(--mute);border-radius:10px;cursor:pointer;font-size:18px;flex:none}
-.item.grp{cursor:pointer;border-radius:12px;margin:0 -8px;padding:10px 8px}
+.item.grp{cursor:pointer;border-radius:12px;margin:0 -6px;padding:10px 6px}
 .item.grp.sel{background:var(--soft);border-bottom-color:transparent}
 .item.grp .chev{color:var(--mute);font-size:13px;flex:none}
 .modal h4 .clr{border:0;background:none;color:var(--line);font:inherit;font-weight:700;cursor:pointer;padding:4px 0 4px 8px}
