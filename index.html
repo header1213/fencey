@@ -137,6 +137,15 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .land #setBtn{grid-area:1/4;width:auto;height:58px}.land #moreBtn{grid-area:1/5;width:auto;height:58px}
 .land .ttl{grid-area:2/4/3/6;align-self:start;padding-top:8px}
 .land #back{grid-area:3/4/4/6;justify-self:center;align-self:end}
+/* the open menu would cover the timer here: slide the timer to just below it */
+.land .ttl{transition:transform .15s}
+.land .play:has(.menu.on) .ttl{transform:translateY(254px)}
+@media (max-height:470px){
+  .land .menu button{height:44px}
+  .land .play:has(.menu.on) .ttl{transform:none;grid-area:3/4/4/6;align-self:end;justify-self:end;width:86px;padding:0}
+  .land .play:has(.menu.on) .ttl small.rv{display:none}
+  .land .play:has(.menu.on) #back{justify-self:start}
+}
 .land .stage{grid-area:1/3/4/4}
 .land .menu{top:calc(max(10px,env(safe-area-inset-top)) + 66px);right:max(12px,env(safe-area-inset-right))}
 .ico{width:48px;height:48px;padding:0;display:grid;place-items:center}
@@ -728,7 +737,7 @@ let game = null;          // {H,W,clues[],sol[],edges[],elapsed,done,revealed,di
 let mode = 1;             // 1 line, 2 X
 let undoStack = [], redoStack = [], tick = null, t0 = 0;
 let topo = null, view = 'setup', away = false;
-const VERSION = '0.0.1';   // raise by 0.0.1 with every update
+const VERSION = '0.0.2';   // raise by 0.0.1 with every update
 $('ver').textContent = `버전 정보: v${VERSION}`;
 const NAMES = ['쉬움', '보통', '어려움', '전문가'];
 
@@ -1224,7 +1233,7 @@ $('redo').addEventListener('click', () => {
 const menu = $('menu'), moreBtn = $('moreBtn');
 const closeMenu = () => { menu.classList.remove('on'); moreBtn.setAttribute('aria-expanded', 'false'); };
 moreBtn.addEventListener('click', ev => { ev.stopPropagation(); const on = !menu.classList.contains('on'); menu.classList.toggle('on', on); moreBtn.setAttribute('aria-expanded', on); });
-document.addEventListener('pointerdown', ev => { if (!menu.contains(ev.target) && !moreBtn.contains(ev.target)) closeMenu(); });
+document.addEventListener('pointerdown', ev => { if (!menu.contains(ev.target) && !moreBtn.contains(ev.target) && !$('time').contains(ev.target)) closeMenu(); });
 let askFn = null;
 function ask(title, text, ok, fn) { $('askT').textContent = title; $('askP').textContent = text; $('askOk').textContent = ok; askFn = fn; $('ask').classList.add('on'); $('askOk').focus(); }
 $('askNo').addEventListener('click', () => { $('ask').classList.remove('on'); askFn = null; });
@@ -1278,21 +1287,24 @@ for (const [id, key] of [['pErr', 'err'], ['pAuto', 'autoX'], ['pHap', 'haptic']
 $('setBtn').addEventListener('click', () => { closeMenu(); $('prefs').classList.add('on'); });
 $('prefsOk').addEventListener('click', () => $('prefs').classList.remove('on'));
 const MODALS = ['ask', 'prefs', 'shareM', 'loadM', 'recM'];
-// ----- pause: the clock stops while a menu or window is open, or while the player is away -----
+// ----- pause: the clock stops while a window (settings, confirm, share) is open, or while the player is away -----
+// the ⋯ menu does not pause
+const windowOpen = () => MODALS.some(id => $(id).classList.contains('on'));
 function updatePause() {
-  if (!game || view !== 'play' || game.done) return;
-  const overlay = menu.classList.contains('on') || MODALS.some(id => $(id).classList.contains('on'));
-  const pause = away || overlay;
-  $('stage').classList.toggle('away', away);
+  if (!game || view !== 'play') return;
+  if (game.done) { $('stage').classList.remove('away'); $('time').classList.remove('paused'); return; }
+  const pause = away || windowOpen();
+  $('stage').classList.toggle('away', away || $('prefs').classList.contains('on'));   // settings also cover the puzzle
   $('pauseOv').classList.toggle('on', away);
   $('time').classList.toggle('paused', pause);
   if (pause && t0) stopClock();
   else if (!pause && !t0) startClock();
   showTime(); $('ptime').textContent = fmt(elapsed());
 }
-const pauseNow = () => { if (game && view === 'play' && !game.done && !away) { away = true; closeMenu(); updatePause(); } };
+// with a window open the clock is already stopped, so leaving adds no second pause to dismiss
+const pauseNow = () => { if (game && view === 'play' && !game.done && !away && !windowOpen()) { away = true; closeMenu(); updatePause(); } };
 const watchPause = new MutationObserver(updatePause);
-for (const el of [menu, ...MODALS.map(id => $(id))]) watchPause.observe(el, { attributes: true, attributeFilter: ['class'] });
+for (const el of MODALS.map(id => $(id))) watchPause.observe(el, { attributes: true, attributeFilter: ['class'] });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseNow(); });
 addEventListener('pagehide', pauseNow);
 addEventListener('blur', pauseNow);
