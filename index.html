@@ -213,7 +213,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .win h2{margin:0;font-size:36px;font-weight:900;line-height:1.1}
 .win p{margin:6px 0 16px;color:var(--mute)}
 .win p b{color:var(--ink);font-size:26px;font-variant-numeric:tabular-nums}
-.win .row{display:flex;gap:8px}
+.win .row{display:flex;gap:8px;justify-content:center}
 .win button{height:48px;padding:0 18px;border-radius:14px;border:1px solid var(--edge);background:var(--bg);cursor:pointer;font-weight:700}
 .win button.pri{background:var(--line);border-color:var(--line);color:light-dark(#fff,#0d1813)}
 </style>
@@ -737,7 +737,7 @@ let game = null;          // {H,W,clues[],sol[],edges[],elapsed,done,revealed,di
 let mode = 1;             // 1 line, 2 X
 let undoStack = [], redoStack = [], tick = null, t0 = 0;
 let topo = null, view = 'setup', away = false;
-const VERSION = '0.0.2';   // raise by 0.0.1 with every update
+const VERSION = '0.0.3';   // raise by 0.0.1 with every update
 $('ver').textContent = `버전 정보: v${VERSION}`;
 const NAMES = ['쉬움', '보통', '어려움', '전문가'];
 
@@ -797,7 +797,7 @@ function finish(p, seed, diff) {
 function startPuzzle(p, progress) {
   const NE = (p.H + 1) * p.W + p.H * (p.W + 1);
   game = { H: p.H, W: p.W, clues: p.clues, sol: p.sol, edges: new Array(NE).fill(0), elapsed: 0, done: false, revealed: false,
-           diff: p.diff, code: p.code || encodePuzzle(p.W, p.H, p.diff, p.clues), hints: [], hintCount: 0, recorded: false };
+           diff: p.diff, code: p.code || encodePuzzle(p.W, p.H, p.diff, p.clues), hints: [], hintCount: 0, recorded: false, kind: p.kind || '' };
   if (progress) Object.assign(game, progress);
   undoStack = []; redoStack = [];
   load(); show('play');
@@ -1028,15 +1028,33 @@ function checkWin() {
 }
 // ----- records: one entry per finished game, kept on this device -----
 const REC_KEY = 'fencey-records';
+// how a puzzle was opened: '' = freshly generated here, 'replay' = played again, 'link' = opened from a code or link.
+// only fresh puzzles count toward best and average times
+const KIND = { replay: '다시 풀기', link: '공유 퍼즐' };
+const counts = r => !KIND[r.kind];
+// records from before v0.0.3 have no kind: of several records of one puzzle, only the oldest counts
+function markOldReplays() {
+  const recs = store.get(REC_KEY, []), seen = new Set(); let changed = false;
+  for (let i = recs.length - 1; i >= 0; i--) {          // newest first in storage, so walk from the oldest
+    const r = recs[i]; if (!r.code) continue;
+    if (seen.has(r.code) && !r.kind) { r.kind = 'replay'; changed = true; }
+    seen.add(r.code);
+  }
+  if (changed) store.set(REC_KEY, recs);
+}
 function recordResult(solved) {
   if (game.recorded) return;
   game.recorded = true;
   const recs = store.get(REC_KEY, []);
-  const same = r => r.W === game.W && r.H === game.H && r.diff === game.diff && r.solved && !r.hints;
+  // the same puzzle finished before on this device is a replay, however it was opened (e.g. from the saved list)
+  if (!game.kind && recs.some(r => r.code === game.code)) game.kind = 'replay';
+  const same = r => counts(r) && r.W === game.W && r.H === game.H && r.diff === game.diff && r.solved && !r.hints;
   const prev = recs.filter(same).reduce((m, r) => Math.min(m, r.time), Infinity);
   const rec = { at: Date.now(), W: game.W, H: game.H, diff: game.diff, hints: game.hintCount || 0, solved, time: Math.round(game.elapsed), code: game.code };
+  if (game.kind) rec.kind = game.kind;
   recs.unshift(rec); store.set(REC_KEY, recs.slice(0, 500));
-  game.bestMsg = solved && !rec.hints && rec.time < prev ? (prev === Infinity ? '' : '새 최고 기록!')
+  game.bestMsg = !counts(rec) ? `${KIND[rec.kind]} · 최고·평균 기록에는 들어가지 않아요`
+               : solved && !rec.hints && rec.time < prev ? (prev === Infinity ? '' : '새 최고 기록!')
                : prev < Infinity ? `최고 기록 ${fmt(prev)}` : '';
   game.bestNew = game.bestMsg === '새 최고 기록!';
 }
@@ -1334,7 +1352,7 @@ $('saveBtn').addEventListener('click', () => {
   game.code = game.code || encodePuzzle(game.W, game.H, game.diff, game.clues);
   const list = store.get(SAVE_KEY, []).filter(x => x.code !== game.code);
   list.unshift({ code: game.code, W: game.W, H: game.H, diff: game.diff, at: Date.now(),
-                 edges: game.edges.slice(), elapsed: Math.round(elapsed()), hints: game.hints || [], hintCount: game.hintCount || 0, done: game.done });
+                 edges: game.edges.slice(), elapsed: Math.round(elapsed()), hints: game.hints || [], hintCount: game.hintCount || 0, done: game.done, kind: game.kind || '' });
   toast(store.set(SAVE_KEY, list.slice(0, 100)) ? '퍼즐을 저장했어요' : '저장하지 못했어요');
 });
 // load
@@ -1352,7 +1370,7 @@ $('loadOk').addEventListener('click', () => closeM('loadM'));
 $('loadGo').addEventListener('click', () => {
   const p = puzzleFromText($('loadCode').value);
   if (!p) { $('loadErr').textContent = '올바른 퍼즐 코드가 아니에요.'; return; }
-  closeM('loadM'); confirmReplace(() => { $('loadCode').value = ''; startPuzzle(p); });
+  closeM('loadM'); confirmReplace(() => { $('loadCode').value = ''; startPuzzle({ ...p, kind: 'link' }); });
 });
 $('savedList').addEventListener('click', ev => {
   const list = store.get(SAVE_KEY, []);
@@ -1362,7 +1380,7 @@ $('savedList').addEventListener('click', ev => {
   const x = list[+t.dataset.i], p = x && puzzleFromText(x.code);
   if (!p) { $('loadErr').textContent = '이 퍼즐을 열 수 없어요.'; return; }
   closeM('loadM');
-  confirmReplace(() => startPuzzle(p, { edges: x.edges, elapsed: x.elapsed || 0, hints: x.hints || [], hintCount: x.hintCount || 0, done: !!x.done, recorded: !!x.done }));
+  confirmReplace(() => startPuzzle(p, { edges: x.edges, elapsed: x.elapsed || 0, hints: x.hints || [], hintCount: x.hintCount || 0, done: !!x.done, recorded: !!x.done, kind: x.kind || '' }));
 });
 // records
 let recFilter = null;   // "WxH-diff" while a size/difficulty row is selected
@@ -1373,17 +1391,17 @@ function renderRecords() {
   const groups = new Map();
   for (const r of recs) {
     const k = recKey(r);
-    const g = groups.get(k) || { k, W: r.W, H: r.H, diff: r.diff, n: 0, ok: 0, best: Infinity, sum: 0 };
-    g.n++; if (r.solved) { g.ok++; g.sum += r.time; if (!r.hints) g.best = Math.min(g.best, r.time); }
+    const g = groups.get(k) || { k, W: r.W, H: r.H, diff: r.diff, n: 0, ok: 0, best: Infinity, sum: 0, cnt: 0 };
+    g.n++; if (r.solved) { g.ok++; if (counts(r)) { g.cnt++; g.sum += r.time; if (!r.hints) g.best = Math.min(g.best, r.time); } }
     groups.set(k, g);
   }
   if (recFilter && !groups.has(recFilter)) recFilter = null;
   const sum = [...groups.values()].sort((a, b) => a.W * a.H - b.W * b.H || a.diff - b.diff).map(g =>
-    `<div class="item grp${g.k === recFilter ? ' sel' : ''}" data-g="${g.k}" role="button" aria-pressed="${g.k === recFilter}"><div class="t"><b>${g.W}×${g.H} · ${esc(NAMES[g.diff] ?? '')}</b><small>${g.n}판 · 성공 ${g.ok} · 최고 ${g.best < Infinity ? fmt(g.best) : '–'} · 평균 ${g.ok ? fmt(g.sum / g.ok) : '–'}</small></div><span class="chev">${g.k === recFilter ? '선택됨' : '›'}</span></div>`).join('');
+    `<div class="item grp${g.k === recFilter ? ' sel' : ''}" data-g="${g.k}" role="button" aria-pressed="${g.k === recFilter}"><div class="t"><b>${g.W}×${g.H} · ${esc(NAMES[g.diff] ?? '')}</b><small>${g.n}판 · 성공 ${g.ok} · 최고 ${g.best < Infinity ? fmt(g.best) : '–'} · 평균 ${g.cnt ? fmt(g.sum / g.cnt) : '–'}</small></div><span class="chev">${g.k === recFilter ? '선택됨' : '›'}</span></div>`).join('');
   // keep each record's position in storage so delete / replay hit the right one
   const shown = recs.map((r, i) => ({ r, i })).filter(x => !recFilter || recKey(x.r) === recFilter);
   const list = (recFilter ? shown : shown.slice(0, 50)).map(({ r, i }) =>
-    `<div class="item"><div class="t" data-r="${i}"><b>${r.W}×${r.H} · ${esc(NAMES[r.diff] ?? '')} · ${fmt(r.time)}</b><small>${esc(fmtDate(r.at))}${r.hints ? ` · 힌트 ${r.hints}회` : ''} · <span class="${r.solved ? 'ok' : 'no'}">${r.solved ? '성공' : '정답 보기'}</span></small></div><button type="button" class="x" data-rdel="${i}" aria-label="이 기록 삭제">✕</button></div>`).join('');
+    `<div class="item"><div class="t" data-r="${i}"><b>${r.W}×${r.H} · ${esc(NAMES[r.diff] ?? '')} · ${fmt(r.time)}</b><small>${esc(fmtDate(r.at))}${r.hints ? ` · 힌트 ${r.hints}회` : ''} · <span class="${r.solved ? 'ok' : 'no'}">${r.solved ? '성공' : '정답 보기'}</span>${counts(r) ? '' : ` · ${KIND[r.kind]}`}</small></div><button type="button" class="x" data-rdel="${i}" aria-label="이 기록 삭제">✕</button></div>`).join('');
   const g = recFilter && groups.get(recFilter);
   const head = g ? `${g.W}×${g.H} · ${esc(NAMES[g.diff] ?? '')} 기록 ${shown.length}개<button type="button" class="clr" id="recAll">전체 보기</button>`
                  : '최근 기록 · 눌러서 같은 퍼즐 다시 풀기';
@@ -1431,7 +1449,7 @@ $('recList').addEventListener('click', ev => {
   const t = ev.target.closest('[data-r]'); if (!t) return;
   const r = store.get(REC_KEY, [])[+t.dataset.r], p = r && puzzleFromText(r.code);
   if (!p) return;
-  closeM('recM'); confirmReplace(() => startPuzzle(p));
+  closeM('recM'); confirmReplace(() => startPuzzle({ ...p, kind: 'replay' }));
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeMenu(); MODALS.forEach(closeM); } });
 
@@ -1468,7 +1486,7 @@ addEventListener('wheel', ev => { if (ev.ctrlKey) ev.preventDefault(); }, { pass
 addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ['+', '=', '-', '0'].includes(ev.key)) ev.preventDefault(); });
 
 function restart() {
-  game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0; game.hints = []; game.hintCount = 0; game.recorded = false; game.bestMsg = ''; game.flag = null;
+  game.edges.fill(0); game.done = false; game.revealed = false; game.elapsed = 0; game.hints = []; game.hintCount = 0; game.recorded = false; game.bestMsg = ''; game.kind = 'replay'; game.flag = null;
   undoStack = []; redoStack = []; render(); startClock();
 }
 // a phone's delayed click from the finishing tap can land on the win screen; ignore it
@@ -1487,6 +1505,7 @@ function saveSetup() {
 }
 for (const id of ['size', 'diff', 'cw', 'ch']) $(id).addEventListener('change', saveSetup);
 function boot(d) {
+  markOldReplays();
   try {
     const sv = JSON.parse(localStorage.getItem(SETUP_KEY) || 'null');
     if (sv) {
@@ -1505,7 +1524,7 @@ function boot(d) {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h && /^1[0-9A-Za-z]{4,}$/.test(h) && !(game && game.code === h)) {
     const p = puzzleFromText(h);
-    if (p) startPuzzle(p); else toast('링크의 퍼즐 코드가 올바르지 않아요');
+    if (p) startPuzzle({ ...p, kind: 'link' }); else toast('링크의 퍼즐 코드가 올바르지 않아요');
   }
   if (h) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
 }
