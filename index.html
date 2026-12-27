@@ -12,13 +12,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#121a16);--card:light-dark(#fcfbf7,#1b2621);--ink:light-dark(#1f2723,#e7eee9);--mute:light-dark(#7a817c,#8f9a94);--line:light-dark(#356f56,#6ccf9c);--miss:light-dark(#8fd4ab,#2f7a55);--dot:light-dark(#2a2f2c,#c9d3cd);--edge:light-dark(#dcd9d1,#2c3a33);--err:light-dark(#d9483b,#ff7a6b);--soft:light-dark(#e8efe9,#22332b);--xm:light-dark(#4f5652,#b9c4be)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* plain values only: light-dark(), color-mix() and :has() leave older desktop browsers without colours */
+:root{color-scheme:light;--bg:#f3f1ec;--card:#fcfbf7;--ink:#1f2723;--mute:#7a817c;--line:#356f56;--miss:#8fd4ab;--dot:#2a2f2c;--edge:#dcd9d1;--err:#d9483b;--soft:#e8efe9;--xm:#4f5652;--on:#fff;--missT:#3f9a68;--veil:rgba(243,241,236,.6)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121a16;--card:#1b2621;--ink:#e7eee9;--mute:#8f9a94;--line:#6ccf9c;--miss:#2f7a55;--dot:#c9d3cd;--edge:#2c3a33;--err:#ff7a6b;--soft:#22332b;--xm:#b9c4be;--on:#0d1813;--missT:#5cc48d;--veil:rgba(18,26,22,.6)}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121a16;--card:#1b2621;--ink:#e7eee9;--mute:#8f9a94;--line:#6ccf9c;--miss:#2f7a55;--dot:#c9d3cd;--edge:#2c3a33;--err:#ff7a6b;--soft:#22332b;--xm:#b9c4be;--on:#0d1813;--missT:#5cc48d;--veil:rgba(18,26,22,.6)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
 html{touch-action:manipulation}
-html,body{overflow:hidden;height:100dvh;overscroll-behavior:none}
-#app{height:100dvh;position:relative}
+html,body{overflow:hidden;height:100vh;height:100dvh;overscroll-behavior:none}
+#app{height:100vh;height:100dvh;position:relative}
 #app.rot{position:fixed;left:0;top:0;transform-origin:0 0}
 button,select,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--line);outline-offset:2px}
@@ -28,11 +30,12 @@ button,select,input{font:inherit;color:inherit}
 <body>
 <div id="app">
 <style>
-main{max-width:520px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));height:100%;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center}
+main{max-width:520px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));height:100%;overflow-y:auto;display:flex;flex-direction:column;justify-content:center;justify-content:safe center}
 main.hide{display:none}
 main{position:relative}
 .ver{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));margin:0;font-size:12px;color:var(--mute);opacity:.8;pointer-events:none}
 header{text-align:center;margin:0 0 22px}
+#logoArt rect{stroke:var(--line)}#logoArt g{fill:var(--ink)}
 header .logo{display:block;width:72px;height:72px;margin:0 auto 14px}
 h1{font-size:32px;line-height:1.05;font-weight:900;margin:0;letter-spacing:-.5px}
 h1 span{color:var(--line)}
@@ -42,7 +45,7 @@ header p{margin:8px 0 0;color:var(--mute);font-size:14px}
 select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px;width:100%}
 .custom{grid-column:1/-1;display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .custom.on{display:grid}
-.big{grid-column:1/-1;height:52px;border:0;border-radius:14px;background:var(--line);color:light-dark(#fff,#0d1813);font-weight:700;font-size:17px;cursor:pointer}
+.big{grid-column:1/-1;height:52px;border:0;border-radius:14px;background:var(--line);color:var(--on);font-weight:700;font-size:17px;cursor:pointer}
 .big:disabled{opacity:.6;cursor:progress}
 .big.sub{background:var(--bg);color:var(--ink);border:1px solid var(--edge);display:none}
 .big.sub.on{display:block}
@@ -100,7 +103,7 @@ select,input[type=number]{height:46px;border:1px solid var(--edge);border-radius
 .time{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
 .ttl small{display:block;font-size:13px;color:var(--mute)}
 .ttl small.rv b{font-weight:700}
-.ttl small .w{color:var(--err)}.ttl small .m{color:light-dark(#3f9a68,#5cc48d)}
+.ttl small .w{color:var(--err)}.ttl small .m{color:var(--missT)}
 .tool{height:46px;min-width:46px;padding:0 12px;border:1px solid var(--edge);background:var(--card);border-radius:14px;cursor:pointer;font-weight:500}
 .tool:disabled{opacity:.45}
 .stage{flex:1;min-height:0;display:grid;place-items:center;position:relative;overflow:hidden;touch-action:none}
@@ -139,12 +142,12 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .land #back{grid-area:3/4/4/6;justify-self:center;align-self:end}
 /* the open menu would cover the timer here: slide the timer to just below it */
 .land .ttl{transition:transform .15s}
-.land .play:has(.menu.on) .ttl{transform:translateY(254px)}
+.land .play.menuOpen .ttl{transform:translateY(254px)}
 @media (max-height:470px){
   .land .menu button{height:44px}
-  .land .play:has(.menu.on) .ttl{transform:none;grid-area:3/4/4/6;align-self:end;justify-self:end;width:86px;padding:0}
-  .land .play:has(.menu.on) .ttl small.rv{display:none}
-  .land .play:has(.menu.on) #back{justify-self:start}
+  .land .play.menuOpen .ttl{transform:none;grid-area:3/4/4/6;align-self:end;justify-self:end;width:86px;padding:0}
+  .land .play.menuOpen .ttl small.rv{display:none}
+  .land .play.menuOpen #back{justify-self:start}
 }
 .land .stage{grid-area:1/3/4/4}
 .land .menu{top:calc(max(10px,env(safe-area-inset-top)) + 66px);right:max(12px,env(safe-area-inset-right))}
@@ -153,7 +156,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .foot{display:flex;gap:8px}
 .foot .sq{flex:0 0 58px;height:58px;font-size:24px;padding:0}
 .foot .mode{flex:1 1 0;height:58px;border:1px solid var(--edge);background:var(--card);border-radius:16px;cursor:pointer;font-weight:700;font-size:18px}
-.foot .mode[aria-pressed=true]{background:var(--line);border-color:var(--line);color:light-dark(#fff,#0d1813)}
+.foot .mode[aria-pressed=true]{background:var(--line);border-color:var(--line);color:var(--on)}
 .menu{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 54px);right:12px;z-index:20;background:var(--card);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 32px rgb(0 0 0/.16);padding:6px;min-width:180px;display:none}
 .menu.on{display:block}
 .menu button{display:block;width:100%;height:48px;padding:0 14px;border:0;background:none;border-radius:10px;text-align:start;cursor:pointer;font-size:16px}
@@ -189,7 +192,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .modal p{margin:0 0 16px;color:var(--mute);font-size:15px}
 .modal .row{display:flex;gap:8px;justify-content:flex-end}
 .modal .row button{height:46px;padding:0 18px;border-radius:12px;border:1px solid var(--edge);background:var(--bg);cursor:pointer;font-weight:700}
-.modal .row button.pri{background:var(--line);border-color:var(--line);color:light-dark(#fff,#0d1813)}
+.modal .row button.pri{background:var(--line);border-color:var(--line);color:var(--on)}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-bottom:1px solid var(--edge);cursor:pointer}
 .opt:last-of-type{border-bottom:0;margin-bottom:12px}
 .opt span small{display:block;color:var(--mute);font-size:13px}
@@ -202,11 +205,11 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .pause>div{background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:24px 28px;text-align:center;box-shadow:0 10px 40px rgb(0 0 0/.12)}
 .pause h2{margin:0;font-size:30px;font-weight:900;line-height:1.1}
 .pause p{margin:6px 0 16px;color:var(--mute);font-variant-numeric:tabular-nums}
-.pause button{height:50px;padding:0 26px;border-radius:14px;border:0;background:var(--line);color:light-dark(#fff,#0d1813);font-weight:700;font-size:17px;cursor:pointer}
+.pause button{height:50px;padding:0 26px;border-radius:14px;border:0;background:var(--line);color:var(--on);font-weight:700;font-size:17px;cursor:pointer}
 .stage.away .board{visibility:hidden}
 .time{cursor:pointer}
 .time.paused{opacity:.45}
-.win{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);backdrop-filter:blur(2px)}
+.win{position:absolute;inset:0;display:none;place-items:center;background:var(--veil);backdrop-filter:blur(2px)}
 .win.on{display:grid;animation:winIn .6s step-end}
 @keyframes winIn{from{pointer-events:none}to{pointer-events:auto}}
 .win>div{background:var(--card);border:1px solid var(--edge);border-radius:20px;padding:22px 26px;text-align:center;box-shadow:0 10px 40px rgb(0 0 0/.15)}
@@ -215,7 +218,7 @@ svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;cu
 .win p b{color:var(--ink);font-size:26px;font-variant-numeric:tabular-nums}
 .win .row{display:flex;gap:8px;justify-content:center}
 .win button{height:48px;padding:0 18px;border-radius:14px;border:1px solid var(--edge);background:var(--bg);cursor:pointer;font-weight:700}
-.win button.pri{background:var(--line);border-color:var(--line);color:light-dark(#fff,#0d1813)}
+.win button.pri{background:var(--line);border-color:var(--line);color:var(--on)}
 </style>
 <section class="play" id="play" aria-label="퍼즐">
   <div class="top">
@@ -737,7 +740,7 @@ let game = null;          // {H,W,clues[],sol[],edges[],elapsed,done,revealed,di
 let mode = 1;             // 1 line, 2 X
 let undoStack = [], redoStack = [], tick = null, t0 = 0;
 let topo = null, view = 'setup', away = false;
-const VERSION = '0.0.3';   // raise by 0.0.1 with every update
+const VERSION = '0.0.4';   // raise by 0.0.1 with every update
 $('ver').textContent = `버전 정보: v${VERSION}`;
 const NAMES = ['쉬움', '보통', '어려움', '전문가'];
 
@@ -1249,8 +1252,8 @@ $('redo').addEventListener('click', () => {
 });
 // ----- menu, confirm dialog, settings -----
 const menu = $('menu'), moreBtn = $('moreBtn');
-const closeMenu = () => { menu.classList.remove('on'); moreBtn.setAttribute('aria-expanded', 'false'); };
-moreBtn.addEventListener('click', ev => { ev.stopPropagation(); const on = !menu.classList.contains('on'); menu.classList.toggle('on', on); moreBtn.setAttribute('aria-expanded', on); });
+const closeMenu = () => { menu.classList.remove('on'); $('play').classList.remove('menuOpen'); moreBtn.setAttribute('aria-expanded', 'false'); };
+moreBtn.addEventListener('click', ev => { ev.stopPropagation(); const on = !menu.classList.contains('on'); menu.classList.toggle('on', on); $('play').classList.toggle('menuOpen', on); moreBtn.setAttribute('aria-expanded', on); });
 document.addEventListener('pointerdown', ev => { if (!menu.contains(ev.target) && !moreBtn.contains(ev.target) && !$('time').contains(ev.target)) closeMenu(); });
 let askFn = null;
 function ask(title, text, ok, fn) { $('askT').textContent = title; $('askP').textContent = text; $('askOk').textContent = ok; askFn = fn; $('ask').classList.add('on'); $('askOk').focus(); }
