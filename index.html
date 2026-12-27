@@ -740,7 +740,7 @@ let game = null;          // {H,W,clues[],sol[],edges[],elapsed,done,revealed,di
 let mode = 1;             // 1 line, 2 X
 let undoStack = [], redoStack = [], tick = null, t0 = 0;
 let topo = null, view = 'setup', away = false;
-const VERSION = '0.0.4';   // raise by 0.0.1 with every update
+const VERSION = '0.0.5';   // raise by 0.0.1 with every update
 $('ver').textContent = `버전 정보: v${VERSION}`;
 const NAMES = ['쉬움', '보통', '어려움', '전문가'];
 
@@ -797,12 +797,15 @@ function finish(p, seed, diff) {
   if (!p) { $('start').textContent = '다시 시도해 주세요'; return; }
   startPuzzle({ H: p.H, W: p.W, clues: Array.from(p.clues), sol: Array.from(p.solution), diff });
 }
-function startPuzzle(p, progress) {
+// undo/redo history has no length limit; it travels with saved puzzles and page reloads
+const getHistory = () => ({ undo: undoStack, redo: redoStack });
+function setHistory(h) { undoStack = Array.isArray(h?.undo) ? h.undo : []; redoStack = Array.isArray(h?.redo) ? h.redo : []; }
+function startPuzzle(p, progress, hist) {
   const NE = (p.H + 1) * p.W + p.H * (p.W + 1);
   game = { H: p.H, W: p.W, clues: p.clues, sol: p.sol, edges: new Array(NE).fill(0), elapsed: 0, done: false, revealed: false,
            diff: p.diff, code: p.code || encodePuzzle(p.W, p.H, p.diff, p.clues), hints: [], hintCount: 0, recorded: false, kind: p.kind || '' };
   if (progress) Object.assign(game, progress);
-  undoStack = []; redoStack = [];
+  setHistory(hist);
   load(); show('play');
 }
 
@@ -1355,7 +1358,8 @@ $('saveBtn').addEventListener('click', () => {
   game.code = game.code || encodePuzzle(game.W, game.H, game.diff, game.clues);
   const list = store.get(SAVE_KEY, []).filter(x => x.code !== game.code);
   list.unshift({ code: game.code, W: game.W, H: game.H, diff: game.diff, at: Date.now(),
-                 edges: game.edges.slice(), elapsed: Math.round(elapsed()), hints: game.hints || [], hintCount: game.hintCount || 0, done: game.done, kind: game.kind || '' });
+                 edges: game.edges.slice(), elapsed: Math.round(elapsed()), hints: game.hints || [], hintCount: game.hintCount || 0, done: game.done, kind: game.kind || '',
+                 hist: game.done ? null : getHistory() });
   toast(store.set(SAVE_KEY, list.slice(0, 100)) ? '퍼즐을 저장했어요' : '저장하지 못했어요');
 });
 // load
@@ -1383,7 +1387,7 @@ $('savedList').addEventListener('click', ev => {
   const x = list[+t.dataset.i], p = x && puzzleFromText(x.code);
   if (!p) { $('loadErr').textContent = '이 퍼즐을 열 수 없어요.'; return; }
   closeM('loadM');
-  confirmReplace(() => startPuzzle(p, { edges: x.edges, elapsed: x.elapsed || 0, hints: x.hints || [], hintCount: x.hintCount || 0, done: !!x.done, recorded: !!x.done, kind: x.kind || '' }));
+  confirmReplace(() => startPuzzle(p, { edges: x.edges, elapsed: x.elapsed || 0, hints: x.hints || [], hintCount: x.hintCount || 0, done: !!x.done, recorded: !!x.done, kind: x.kind || '' }, x.hist));
 });
 // records
 let recFilter = null;   // "WxH-diff" while a size/difficulty row is selected
@@ -1499,7 +1503,7 @@ $('again').addEventListener('click', () => { if (winReady()) restart(); });
 $('next').addEventListener('click', () => { if (!winReady()) return; $('win').classList.remove('on'); show('setup'); });
 
 // ----- keep state across page reloads -----
-const snap = () => ({ game: game ? { ...game, elapsed: elapsed() } : null, view, size: $('size').value, diff: $('diff').value, cw: $('cw').value, ch: $('ch').value });
+const snap = () => ({ game: game ? { ...game, elapsed: elapsed() } : null, hist: getHistory(), view, size: $('size').value, diff: $('diff').value, cw: $('cw').value, ch: $('ch').value });
 window.claude?.hot?.snapshot?.(snap);
 // remember the chosen size and difficulty on this device
 const SETUP_KEY = 'fencey-setup';
@@ -1521,7 +1525,7 @@ function boot(d) {
   if (d?.size) { $('size').value = d.size; $('custom').classList.toggle('on', d.size === 'custom'); }
   if (d?.diff) $('diff').value = d.diff;
   if (d?.cw) $('cw').value = d.cw; if (d?.ch) $('ch').value = d.ch;
-  if (d?.game?.clues) { game = d.game; load(); show(d.view === 'setup' ? 'setup' : 'play'); }
+  if (d?.game?.clues) { game = d.game; setHistory(d.hist); load(); show(d.view === 'setup' ? 'setup' : 'play'); }
   else show('setup');
   // opened from a shared link: start that puzzle
   const h = decodeURIComponent(location.hash.slice(1));
