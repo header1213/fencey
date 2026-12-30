@@ -740,7 +740,7 @@ let game = null;          // {H,W,clues[],sol[],edges[],elapsed,done,revealed,di
 let mode = 1;             // 1 line, 2 X
 let undoStack = [], redoStack = [], tick = null, t0 = 0;
 let topo = null, view = 'setup', away = false;
-const VERSION = '0.0.5';   // raise by 0.0.1 with every update
+const VERSION = '0.0.6';   // raise by 0.0.1 with every update
 $('ver').textContent = `버전 정보: v${VERSION}`;
 const NAMES = ['쉬움', '보통', '어려움', '전문가'];
 
@@ -758,7 +758,7 @@ function show(v) {
   $('resume').classList.toggle('on', v === 'setup' && !!game && !game.done);
   away = false; $('stage').classList.remove('away'); $('pauseOv').classList.remove('on');
   if (v === 'play') { fit(); if (!game.done) startClock(); else showTime(); }
-  else stopClock();
+  else { if (t0) dirty = true; stopClock(); autosave(); }
 }
 
 // ----- setup -----
@@ -797,6 +797,29 @@ function finish(p, seed, diff) {
   if (!p) { $('start').textContent = '다시 시도해 주세요'; return; }
   startPuzzle({ H: p.H, W: p.W, clues: Array.from(p.clues), sol: Array.from(p.solution), diff });
 }
+// ----- autosave: the game in progress survives closing or reloading the page -----
+const NOW_KEY = 'fencey-current';
+let dirty = false, saveT = 0;
+function autosave() {
+  clearTimeout(saveT); saveT = 0;
+  if (!game || !dirty || drag) return;      // nothing new, or a line is half drawn
+  dirty = false;
+  if (game.done) { try { localStorage.removeItem(NOW_KEY); } catch (e) {} return; }
+  store.set(NOW_KEY, { game: { ...game, elapsed: elapsed() }, hist: getHistory() });
+}
+function touchSave() { dirty = true; if (!saveT) saveT = setTimeout(autosave, 300); }
+function restoreSaved() {
+  const d = store.get(NOW_KEY, null), g = d && d.game;
+  if (!g || g.done || !(g.W >= 4 && g.W <= 15 && g.H >= 4 && g.H <= 15)) return false;
+  const NE = (g.H + 1) * g.W + g.H * (g.W + 1);
+  if (g.clues?.length !== g.W * g.H || g.sol?.length !== NE || g.edges?.length !== NE) return false;
+  g.elapsed = +g.elapsed || 0;
+  game = g; setHistory(d.hist); load();
+  return true;
+}
+setInterval(() => { if (t0) touchSave(); }, 5000);                  // keep the time fresh
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (t0) dirty = true; autosave(); } });
+addEventListener('pagehide', () => { if (t0) dirty = true; autosave(); });
 // undo/redo history has no length limit; it travels with saved puzzles and page reloads
 const getHistory = () => ({ undo: undoStack, redo: redoStack });
 function setHistory(h) { undoStack = Array.isArray(h?.undo) ? h.undo : []; redoStack = Array.isArray(h?.redo) ? h.redo : []; }
@@ -1025,6 +1048,7 @@ function render() {
   $('whint').textContent = game.hintCount ? ` · 힌트 ${game.hintCount}회` : '';
   $('wbest').textContent = game.bestMsg || ''; $('wbest').className = game.bestNew ? 'new' : '';
   $('hint').disabled = game.done;
+  touchSave();
 }
 function checkWin() {
   if (game.done) return;
@@ -1526,12 +1550,13 @@ function boot(d) {
   if (d?.diff) $('diff').value = d.diff;
   if (d?.cw) $('cw').value = d.cw; if (d?.ch) $('ch').value = d.ch;
   if (d?.game?.clues) { game = d.game; setHistory(d.hist); load(); show(d.view === 'setup' ? 'setup' : 'play'); }
-  else show('setup');
+  else { restoreSaved(); show('setup'); }
   // opened from a shared link: start that puzzle
   const h = decodeURIComponent(location.hash.slice(1));
-  if (h && /^1[0-9A-Za-z]{4,}$/.test(h) && !(game && game.code === h)) {
+  if (h && game && !game.done && game.code === h) show('play');      // the puzzle already in progress
+  else if (h && /^1[0-9A-Za-z]{4,}$/.test(h)) {
     const p = puzzleFromText(h);
-    if (p) startPuzzle({ ...p, kind: 'link' }); else toast('링크의 퍼즐 코드가 올바르지 않아요');
+    if (p) confirmReplace(() => startPuzzle({ ...p, kind: 'link' })); else toast('링크의 퍼즐 코드가 올바르지 않아요');
   }
   if (h) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
 }
